@@ -29,6 +29,7 @@ class Settings:
     max_distance: float
     max_turns: int
     mcp_confirm: str
+    whisper_model: str = "base.en"
 
     @property
     def raw_dir(self) -> Path:
@@ -50,6 +51,10 @@ class Settings:
     def memory_path(self) -> Path:
         return self.data_dir / "memory.json"
 
+    @property
+    def models_dir(self) -> Path:
+        return self.data_dir / "models"
+
     @classmethod
     def from_env(cls) -> Settings:
         load_dotenv()
@@ -64,4 +69,7 @@ class Settings:
             max_distance=float(env("JARVIS_MAX_DISTANCE", "0.8")),
             max_turns=int(env("JARVIS_MAX_TURNS", "8")),
             mcp_confirm=_choice("JARVIS_MCP_CONFIRM", ("elicit", "client", "deny"), "elicit"),
+            whisper_model=_choice(
+                "JARVIS_WHISPER_MODEL", ("tiny.en", "base.en", "small.en"), "base.en"
+            ),  # fmt: skip
         )

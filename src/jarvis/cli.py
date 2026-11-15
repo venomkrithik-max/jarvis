@@ -184,6 +184,50 @@ def cmd_chat(args, settings: Settings) -> int:
     return 0
 
 
+def cmd_voice(args, settings: Settings) -> int:
+    from jarvis.voice import (
+        SaySpeaker,
+        SoundDeviceRecorder,
+        VoiceSession,
+        VoiceSetupError,
+        WhisperTranscriber,
+    )
+
+    try:
+        transcriber = WhisperTranscriber(settings.whisper_model, settings.models_dir)
+        session = VoiceSession(SoundDeviceRecorder(), transcriber, SaySpeaker())
+        session.assistant = build_assistant(settings, session.confirm)
+        session.run()
+    except VoiceSetupError as exc:
+        print(exc)
+        return 1
+    return 0
+
+
+def cmd_voice_setup(args, settings: Settings) -> int:
+    from jarvis import voice
+
+    model = args.model or settings.whisper_model
+    size = voice.MODEL_SIZES_MB.get(model, "?")
+    target = voice.model_path(model, settings.models_dir)
+    if (target / "model.bin").exists():
+        print(f"Speech model {model} is already at {target}.")
+        return 0
+    answer = _yes_no(
+        f"Download the faster-whisper speech model {model} (about {size} MB, from Hugging Face "
+        f"Systran/faster-whisper-{model}) into {target}? [y/N] ", args.yes,
+    )  # fmt: skip
+    if answer is None:
+        print("Refusing to download without confirmation; rerun with --yes.")
+        return 1
+    if not answer:
+        print("Nothing downloaded.")
+        return 0
+    path = voice.download_model(model, settings.models_dir)
+    print(f"Saved to {path}. Now run: jarvis voice")
+    return 0
+
+
 def cmd_daily(args, settings: Settings) -> int:
     from jarvis.daily import daily_summary
     from jarvis.tools.reminders import ReminderStore
@@ -360,6 +404,14 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--all", action="store_true", help="include completed tasks")
     p.add_argument("--yes", action="store_true", help="don't ask before clear")
     p.set_defaults(func=cmd_memory)
+
+    p = sub.add_parser("voice", help="push-to-talk voice chat (CPU speech-to-text, macOS say)")
+    p.set_defaults(func=cmd_voice)
+
+    p = sub.add_parser("voice-setup", help="download the speech model (asks first)")
+    p.add_argument("--model", choices=["tiny.en", "base.en", "small.en"])
+    p.add_argument("--yes", action="store_true", help="don't ask before downloading")
+    p.set_defaults(func=cmd_voice_setup)
 
     p = sub.add_parser("daily", help="today's tasks, due reminders and a one-line summary")
     p.set_defaults(func=cmd_daily)

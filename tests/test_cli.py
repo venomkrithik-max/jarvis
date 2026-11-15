@@ -238,3 +238,31 @@ def test_daily_command(data_dir, capsys):
     assert cli.main(["daily"]) == 0
     out = capsys.readouterr().out
     assert "1 open task without a date" in out and "buy notebooks" in out
+
+
+# ---- step V: voice commands -----------------------------------------------------------------
+
+
+def test_voice_without_a_model_explains_setup_and_downloads_nothing(data_dir, capsys):
+    assert cli.main(["voice"]) == 1
+    out = capsys.readouterr().out
+    assert "jarvis voice-setup" in out and "Traceback" not in out
+    assert not (data_dir / "models").exists()
+
+
+def test_voice_setup_asks_before_downloading(data_dir, monkeypatch, capsys):
+    fetched = []
+    monkeypatch.setattr("jarvis.voice.download_model",
+                        lambda model, d: fetched.append(model) or d / model)  # fmt: skip
+    prompts = _tty(monkeypatch, "n")
+    assert cli.main(["voice-setup"]) == 0 and fetched == []
+    assert "145 MB" in prompts[0] and "base.en" in prompts[0]
+    _tty(monkeypatch, "y")
+    assert cli.main(["voice-setup", "--model", "tiny.en"]) == 0 and fetched == ["tiny.en"]
+
+
+def test_voice_setup_without_tty_needs_yes(data_dir, monkeypatch):
+    monkeypatch.setattr("jarvis.voice.download_model", lambda model, d: d)
+    _tty(monkeypatch, None)
+    assert cli.main(["voice-setup"]) == 1
+    assert cli.main(["voice-setup", "--yes"]) == 0
