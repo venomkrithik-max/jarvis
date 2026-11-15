@@ -1,6 +1,6 @@
 # STATUS
 
-_Last updated: 2026-11-15 (session 4: review fixes)_
+_Last updated: 2026-11-15 (session 5: new direction approved)_
 
 ## Plan (MVP, student-benefits mode)
 
@@ -8,10 +8,19 @@ _Last updated: 2026-11-15 (session 4: review fixes)_
 |---|---|---|
 | 1 | Ingestion + RAG with citations (local Chroma, CPU embeddings) | done (approved) |
 | 2 | Agent loop + tools: `search_docs`, `check_eligibility`, `deadline_tracker`, `set_reminder` | done (approved) |
-| 3 | MCP server (Python MCP SDK) exposing the same tools | done; review fixes applied, **awaiting OK** |
-| 4 | Evals: 30+ golden Q&A, retrieval hit rate, faithfulness, eligibility correctness, one command | not started |
-| 5 | Real LLM providers behind the interface, keys via `.env` | interface (with tool calling) + fake only |
-| later | FastAPI app, personal-monitoring mode, nanoGPT | out of MVP scope |
+| 3 | MCP server (Python MCP SDK) exposing the same tools | done (review fixes applied) |
+
+New direction (see `docs/DESIGN.md`, approved with changes). Jarvis becomes a personal
+assistant with student, general and personal modes. Order:
+
+| Next | What | State |
+|---|---|---|
+| A | Real LLM provider behind `LLMProvider`, keys via `.env` | **blocked: provider not chosen** |
+| B | Router (personal needs action phrasing), general mode, fallback rules, mode shown | not started |
+| C | Evals runner, mode-aware (incl. router accuracy, general-never-cited, fallback) | golden seed only: `evals/golden.jsonl`, 13 fixture items, uncommitted |
+| D | Personal memory (notes and tasks), sensitive-data filter (incl. USN), CLI commands | not started |
+| E | Laptop monitoring (`psutil`, read-only, no GPU) and `jarvis daily` | not started |
+| later | FastAPI app, nanoGPT | out of scope |
 
 ## Review fixes (session 4)
 
@@ -143,11 +152,24 @@ Each fix started with a failing test. Now 254 fast tests pass plus 1 slow; ruff 
   system prompt.
 - Python 3.11.15 (Homebrew) in `.venv/`; all CPU (ONNX CPUExecutionProvider), no MPS.
 
+## Session 5
+
+- Design approved with changes; folded into `docs/DESIGN.md`.
+- Private GitHub remote: https://github.com/venomkrithik-max/jarvis.
+  - Ignore rules verified: `data/`, `.env`, `.env.*` and `chroma/` are ignored; `.env.example`
+    is tracked on purpose.
+  - Pattern scan of all 18 commits found no keys, tokens, private keys, home paths or emails.
+    No scanner tool was installed, and gitleaks would be a system-wide install (not done).
+  - The remote tree has 63 files and no `data/`, env or index files.
+  - Commit author is the local `krithik@Krithiks-MacBook-Air.local` (left as is).
+
 ## Next session
 
-1. You: real docs into `data/raw/` + `data/profile.json`, then `jarvis ingest` and try `jarvis chat`.
-2. Try Jarvis in Claude Desktop with the README snippet (I did not touch your Desktop config).
-3. Review the session-4 fixes; on OK, step 4 (golden set of 30+ Q&A + one-command eval runner). It should include
+1. You: choose the LLM provider (step A).
+2. You: real docs into `data/raw/` + `data/profile.json`, then `jarvis ingest`. These are needed
+   for the real-file eval items.
+3. Try Jarvis in Claude Desktop with the README snippet (I did not touch your Desktop config).
+4. Old plan, superseded by the order above: step 4 (golden set of 30+ Q&A + one-command eval runner). It should include
    eligibility cases with known verdicts, deadline questions, and "not in the docs" questions.
 
 ## Open questions
@@ -156,4 +178,4 @@ Each fix started with a failing test. Now 254 fast tests pass plus 1 slow; ruff 
   the right rule? That would need category-aware extraction (LLM path). Today it's `unknown`.
 
 - Which LLM provider(s) first in step 5?
-- GitHub remote: still local-only; create a private remote when you want.
+- GitHub remote: private repo created 2026-11-15 after a history secret scan (clean).
