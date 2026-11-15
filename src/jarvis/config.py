@@ -18,6 +18,7 @@ class Settings:
     chunk_size: int
     chunk_overlap: int
     max_distance: float
+    max_turns: int
 
     @property
     def raw_dir(self) -> Path:
@@ -26,6 +27,14 @@ class Settings:
     @property
     def chroma_dir(self) -> Path:
         return self.data_dir / "chroma"
+
+    @property
+    def profile_path(self) -> Path:
+        return self.data_dir / "profile.json"
+
+    @property
+    def reminders_path(self) -> Path:
+        return self.data_dir / "reminders.json"
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -39,4 +48,5 @@ class Settings:
             chunk_size=int(env("JARVIS_CHUNK_SIZE", "800")),
             chunk_overlap=int(env("JARVIS_CHUNK_OVERLAP", "120")),
             max_distance=float(env("JARVIS_MAX_DISTANCE", "0.8")),
+            max_turns=int(env("JARVIS_MAX_TURNS", "8")),
         )
