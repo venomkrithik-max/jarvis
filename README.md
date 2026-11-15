@@ -64,6 +64,53 @@ Safety: each tool call is classified `safe` (read-only), `ask` (local write, nee
 `block` (unknown tools, anything that sounds like submit/send/pay, delivery-style args). Tools with
 external effects cannot even be registered. Jarvis never submits applications or sends anything.
 
+## Personal assistant (chat, memory, daily, voice)
+
+```bash
+jarvis chat                    # interactive; type quit to leave, /general to re-ask as general
+jarvis chat "What is recursion?"            # one-shot also works; --mode student|general|personal
+jarvis daily                   # today's tasks, due reminders, one-line summary
+jarvis tasks                   # open tasks (--done ID, --all)
+jarvis memory list             # notes and tasks (--kind note|task); memory delete ID; memory clear
+```
+
+Every reply starts with its mode:
+
+| Mode | When | What happens |
+|---|---|---|
+| `[personal]` | action phrasing: "remind me to ...", "add a task ...", "note that ...", "what are my tasks", "what did I note about ..." | Handled on this machine, never sent to the LLM. Saves ask y/N first. |
+| `[student]` | VTU/scholarship/exam words, or deadline/fee/eligibility/amount wording | Cited answer from `data/raw`, as before. |
+| `[general]` | everything else ("remember how recursion works" counts as general) | Gemini answer labelled `[General answer, not from your documents]`, never cited. |
+
+Fallback rules:
+- **Deadline, fee, eligibility, amount or date questions** that the documents don't answer get
+  "not in your documents" and the official portal. You only get a general answer if you ask for
+  one (`/general`).
+- **Other misses** get a labelled general answer automatically.
+
+Memory:
+- Notes and tasks are stored in `data/memory.json`, and only when you ask.
+- Jarvis refuses to save USNs, card or bank numbers, Aadhaar, PAN, IFSC, passwords, PINs, OTPs,
+  CVVs or API keys, and says why.
+- Personal tools are not exposed over MCP.
+
+### Voice
+
+```bash
+pip install -e '.[voice]'      # faster-whisper, sounddevice (into .venv)
+jarvis voice-setup             # downloads the speech model (base.en, about 145 MB); asks first
+jarvis voice                   # Enter = start recording, Enter = stop; say or type "quit"
+```
+
+- Speech-to-text runs on CPU (`device="cpu"`, int8). The GPU is never used.
+- Replies are printed and spoken with macOS `say`.
+- Saves are confirmed by voice: "yes" confirms, anything else counts as no.
+- Audio stays in memory and is never saved or sent. Only the transcript can reach Gemini, and
+  only in student or general mode.
+- Microphone permission: macOS asks the app you run Jarvis from (Terminal, iTerm or VS Code). If
+  it reports silence, go to System Settings > Privacy & Security > Microphone, turn that app on,
+  and restart it.
+
 ## LLM provider: Gemini
 
 The default provider is `fake`, an offline heuristic used for tests and CI. To use Google Gemini:
@@ -172,6 +219,11 @@ src/jarvis/
   tools/             create_tools(): search, eligibility, deadlines, reminders
   agent/             loop (turn cap, live state, citation enforcement), shared executor, safety policy
   mcp_server.py      MCP adapter over the same tools + `jarvis-mcp` stdio entry point
+  router.py          student / general / personal routing (rules, optional LLM classifier)
+  assistant.py       routes a question, runs the mode, labels the reply, fallback rules
+  personal.py        local reminders/notes/tasks (no LLM); when.py: local date parsing
+  memory.py          data/memory.json store; sensitive.py: refuse IDs/cards/passwords
+  daily.py           `jarvis daily`; voice.py: push-to-talk (faster-whisper CPU + say)
   cli.py             `jarvis` command
 tests/               pytest suite + synthetic fixtures (not real documents)
 evals/               golden Q&A set + runner (step 4)

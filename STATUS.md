@@ -1,6 +1,6 @@
 # STATUS
 
-_Last updated: 2026-11-15 (session 5: step A, Gemini provider)_
+_Last updated: 2026-11-15 (session 6: personal assistant and voice)_
 
 ## Plan (MVP, student-benefits mode)
 
@@ -163,6 +163,53 @@ Each fix started with a failing test. Now 254 fast tests pass plus 1 slow; ruff 
   - The remote tree has 63 files and no `data/`, env or index files.
   - Commit author is the local `krithik@Krithiks-MacBook-Air.local` (left as is).
 
+## Session 6: personal assistant usable today
+
+Priority changed: build steps 1 to 4 below, each test-first, with tests and ruff run and a
+commit after each step. Now 430 fast tests pass (plus 1 slow, 1 live); ruff is clean.
+**No `.env` / GEMINI_API_KEY on this machine yet**, so general mode was exercised only through
+the fake provider.
+
+1. **Router (step B, minimal)** (`router.py`, `assistant.py`).
+   - Rules first. Personal needs action phrasing. Small talk goes to general. Student keywords
+     and high-stakes wording go to the documents.
+   - An optional LLM classifier, sent the question only, picks student or general for the rest.
+     It is only used when the provider isn't fake.
+   - Every reply shows `[mode]`. General = one call with no tools, profile or memory, labelled
+     `[General answer, not from your documents]`, with [n] markers stripped.
+   - Fallback: a high-stakes question that isn't in the documents gets "not in your documents"
+     plus the portal and an offer (`/general`). Any other miss gets an automatic labelled
+     general answer. An ungrounded high-stakes guess is replaced by the refusal.
+   - About 30 router cases, including the tricky ones ("remember how recursion works" is general,
+     "remind me what the late fee is" is student).
+2. **Memory and tasks (step D)** (`memory.py`, `sensitive.py`, `personal.py`, CLI).
+   - Saves need explicit phrasing and a y/N confirm through the shared executor.
+   - Sensitive data is refused before asking, and also inside the stores, which covers
+     reminders and MCP too.
+   - New commands: `jarvis memory list|delete|clear` and `jarvis tasks`.
+   - Personal mode never calls the LLM, so memory never reaches Gemini.
+   - Personal tools live in their own registry and are never on MCP (test added).
+3. **Interactive chat and daily.**
+   - `jarvis chat` without a question loops. quit/exit/q or Ctrl-D leaves, and `/general`
+     re-asks. Provider errors don't end the session.
+   - `jarvis daily` is local and deterministic.
+4. **Voice (step V)** (`voice.py`).
+   - Push-to-talk, faster-whisper 1.2.1 / CTranslate2 4.9.0 on CPU int8 (no GPU backend on this
+     Mac), sounddevice, macOS `say` (text via stdin).
+   - Spoken "yes" confirms saves; silence gives the microphone-permission hint.
+   - Audio stays in memory only.
+   - The model needs `jarvis voice-setup` (asks first). **Not downloaded yet**; waiting for
+     your OK.
+   - Voice packages are an optional `[voice]` extra, installed into `.venv`: 4 packages, about
+     53 MB.
+
+Known limits:
+- The offline fake provider answers "last date" questions with the full deadline list (no topic
+  search); Gemini doesn't have this problem.
+- Chat turns are independent (no history is sent), so personal context never leaks into later
+  prompts. Follow-up questions need to be self-contained for now.
+- Laptop monitoring is skipped for now, as asked.
+
 ## Step A: Gemini provider
 
 - `llm/gemini.py` calls the REST `generateContent` endpoint through httpx (no SDK, no new
@@ -190,13 +237,15 @@ Each fix started with a failing test. Now 254 fast tests pass plus 1 slow; ruff 
 
 ## Next session
 
-1. You: put `GEMINI_API_KEY` in `.env`, set `JARVIS_LLM_PROVIDER=gemini`, and run
-   `jarvis llm-check` and `pytest -m live`. Then review step A; on OK, step B (router and
-   general mode).
-2. You: real docs into `data/raw/` + `data/profile.json`, then `jarvis ingest`. These are needed
+1. You: create `~/jarvis/.env` with `JARVIS_LLM_PROVIDER=gemini` and `GEMINI_API_KEY=...`, then
+   `jarvis llm-check`.
+2. Me, on your OK: download the speech model (`jarvis voice-setup`) and run a transcription
+   check. Then you try `jarvis voice`.
+3. Next steps from the plan: the evals runner (mode-aware), then laptop monitoring.
+4. You: real docs into `data/raw/` + `data/profile.json`, then `jarvis ingest`. These are needed
    for the real-file eval items.
-3. Try Jarvis in Claude Desktop with the README snippet (I did not touch your Desktop config).
-4. Old plan, superseded by the order above: step 4 (golden set of 30+ Q&A + one-command eval runner). It should include
+5. Try Jarvis in Claude Desktop with the README snippet (I did not touch your Desktop config).
+6. Old plan, superseded: step 4 (golden set of 30+ Q&A + one-command eval runner). It should include
    eligibility cases with known verdicts, deadline questions, and "not in the docs" questions.
 
 ## Open questions
