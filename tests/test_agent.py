@@ -2,11 +2,17 @@ import json
 
 import pytest
 
-from jarvis.agent.loop import Agent
+from jarvis.agent.loop import Agent, needs_facts
 from jarvis.config import Settings
 from jarvis.llm.base import LLMResponse
 from jarvis.llm.fake import FakeProvider, tool_call
-from jarvis.prompts import CITATION_NUDGE, COULDNT_VERIFY, NOT_FOUND
+from jarvis.prompts import (
+    CITATION_NUDGE,
+    COULDNT_VERIFY,
+    NOT_FOUND,
+    NOT_FROM_DOCS_LABEL,
+    SEARCH_NUDGE,
+)
 from jarvis.tools.reminders import ReminderStore
 
 
@@ -122,6 +128,117 @@ def test_out_of_range_citations_count_as_none(make_agent):
     )
     res = agent.run("q")
     assert res.stop_reason == "answer" and [c.n for c in res.citations] == [1]
+    assert res.text.startswith("Fee date [1].") and "[7]" not in res.text.split("\n")[0]
+    assert res.invalid_citations == [7]
+
+
+# ---- review fix 2: one valid marker must not launder invalid ones ----------------------------
+
+
+def test_mixed_valid_and_invalid_markers_are_nudged_then_stripped_and_flagged(make_agent):
+    agent, llm = make_agent(
+        [
+            tool_call("search_docs", query="examination fee", k=1),
+            LLMResponse(text="Fee date is 20 November [1]. Late fee is Rs 900 [4]."),
+            LLMResponse(text="Fee date is 20 November [1]. Late fee is Rs 900 [4]."),
+        ]
+    )
+    res = agent.run("exam fee?")
+    nudge = llm.calls[2].messages[-1]
+    assert nudge.role == "user" and "[4]" in nudge.content
+    assert res.stop_reason == "answer" and [c.n for c in res.citations] == [1]
+    assert res.invalid_citations == [4]
+    body, _, note = res.text.partition("\n\n")
+    assert body == "Fee date is 20 November [1]. Late fee is Rs 900."
+    assert "[4]" in note and "unverified" in note
+
+
+def test_invalid_marker_fixed_after_nudge_is_clean(make_agent):
+    agent, _ = make_agent(
+        [
+            tool_call("search_docs", query="examination fee", k=1),
+            LLMResponse(text="Fee date [1]. Late fee [4]."),
+            LLMResponse(text="Fee date [1]."),
+        ]
+    )
+    res = agent.run("exam fee?")
+    assert (res.text, res.invalid_citations) == ("Fee date [1].", [])
+
+
+# ---- review fix 1: factual questions must go through the documents ---------------------------
+
+
+@pytest.mark.parametrize(
+    ("question", "expected"),
+    [
+        ("hello", False),
+        ("Hi Jarvis!", False),
+        ("thanks", False),
+        ("what can you do?", False),
+        ("When is the exam fee due?", True),
+        ("What is the income limit for the merit scholarship?", True),
+        ("hi, when is the last date for the scholarship?", True),
+    ],
+)
+def test_needs_facts(question, expected):
+    assert needs_facts(question) is expected
+
+
+def test_factual_answer_without_tools_is_nudged_to_search(make_agent):
+    agent, llm = make_agent(
+        [
+            LLMResponse(text="The exam fee is due on 20 November."),
+            tool_call("search_docs", query="examination fee last date"),
+            LLMResponse(text="The last date is 20 November 2026 [1]."),
+        ]
+    )
+    res = agent.run("When is the exam fee due?")
+    assert llm.calls[1].messages[-1].content == SEARCH_NUDGE
+    assert (res.stop_reason, res.turns) == ("answer", 3)
+    assert [c.n for c in res.citations] == [1]
+
+
+def test_factual_answer_still_without_sources_is_labelled(make_agent):
+    agent, _ = make_agent(
+        [
+            LLMResponse(text="Usually the exam fee is due in November."),
+            LLMResponse(text="Usually the exam fee is due in November."),
+        ]
+    )
+    res = agent.run("When is the exam fee due?")
+    assert res.stop_reason == "ungrounded" and res.citations == []
+    assert res.text.startswith(NOT_FROM_DOCS_LABEL)
+    assert "Usually the exam fee is due in November." in res.text
+
+
+def test_small_talk_is_not_nudged(make_agent):
+    agent, llm = make_agent([LLMResponse(text="Hi! Ask me about scholarships.")])
+    res = agent.run("hello")
+    assert res.stop_reason == "answer" and len(llm.calls) == 1
+
+
+def test_tool_used_but_no_sources_is_not_nudged(make_agent):
+    agent, llm = make_agent(
+        [
+            tool_call("set_reminder", text="Pay fee", due="2026-11-18"),
+            LLMResponse(text="Okay, I did not set it."),
+        ]
+    )
+    res = agent.run("Remind me to pay the fee on 2026-11-18")
+    assert res.stop_reason == "answer" and len(llm.calls) == 2
+
+
+def test_offline_default_fake_handles_search_nudge(make_agent):
+    def lazy(system, messages, tools):
+        return LLMResponse(text="It's probably Rs 200.")
+
+    def heuristic(system, messages, tools):
+        return FakeProvider().chat(system, messages, tools)
+
+    agent, _ = make_agent([lazy, heuristic, heuristic])
+    res = agent.run("What is the late fee for the examination?")
+    assert res.stop_reason == "answer" and "Rs 500" in res.text
+    assert res.trace[0].name == "search_docs"
 
 
 def test_no_sources_and_no_citations_is_fine(make_agent):

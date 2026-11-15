@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
 from jarvis.rag.store import Hit
@@ -56,3 +57,21 @@ class SourceLedger:
 
     def __len__(self) -> int:
         return len(self._citations)
+
+
+_MARKER = re.compile(r"\[(\d+)\]")
+_MARKER_WITH_SPACE = re.compile(r"\s*\[(\d+)\]")
+
+
+def cited_numbers(text: str) -> list[int]:
+    """Distinct [n] markers in order of first appearance."""
+    return list(dict.fromkeys(int(n) for n in _MARKER.findall(text)))
+
+
+def strip_markers(text: str, numbers: set[int]) -> str:
+    """Remove the given [n] markers (and the space before each), leave the rest untouched."""
+    return _MARKER_WITH_SPACE.sub(lambda m: "" if int(m[1]) in numbers else m[0], text)
+
+
+def format_markers(numbers: list[int]) -> str:
+    return "".join(f"[{n}]" for n in numbers)

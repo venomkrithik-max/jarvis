@@ -85,3 +85,14 @@ def test_fake_provider_never_quotes_the_question_and_prefers_specific_facts():
     out = FakeProvider().chat("", [Message(role="user", content=prompt)]).text
     assert "Question" not in out
     assert out.startswith("Annual family income | Below Rs 2,50,000 [1]")
+
+
+def test_invalid_citation_markers_are_stripped_and_flagged(raw_dir, store):
+    ingest_dir(raw_dir, store)
+    provider = RecordingProvider("Fee is due 20 November 2026 [1]. Late fee Rs 900 [9].")
+    ans = answer_question("exam fee last date", store, provider, k=2, max_distance=None)
+    assert [c.n for c in ans.citations] == [1]
+    assert ans.invalid_citations == [9]
+    body, _, note = ans.text.partition("\n\n")
+    assert body == "Fee is due 20 November 2026 [1]. Late fee Rs 900."
+    assert "[9]" in note

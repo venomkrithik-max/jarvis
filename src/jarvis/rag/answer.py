@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass, field
 
 from jarvis.llm.base import LLMProvider, Message
-from jarvis.prompts import NOT_FOUND, RAG_SYSTEM_PROMPT
-from jarvis.rag.citations import Citation
+from jarvis.prompts import INVALID_CITATION_NOTE, NOT_FOUND, RAG_SYSTEM_PROMPT
+from jarvis.rag.citations import Citation, cited_numbers, format_markers, strip_markers
 from jarvis.rag.store import Hit, VectorStore
 
 __all__ = ["SYSTEM_PROMPT", "Answer", "Citation", "answer_question", "format_context"]
@@ -20,6 +19,7 @@ class Answer:
     text: str
     citations: list[Citation] = field(default_factory=list)  # sources actually cited
     hits: list[Hit] = field(default_factory=list)  # everything retrieved (for evals)
+    invalid_citations: list[int] = field(default_factory=list)  # stripped [n] markers
 
     @property
     def found(self) -> bool:
@@ -52,8 +52,10 @@ def answer_question(
     prompt = f"Sources:\n\n{format_context(hits)}\n\nQuestion: {question}"
     text = provider.chat(SYSTEM_PROMPT, [Message(role="user", content=prompt)]).text.strip()
 
-    cited_nums = sorted({int(n) for n in re.findall(r"\[(\d+)\]", text)})
-    citations = [  # drop hallucinated citation numbers
-        Citation.from_hit(n, hits[n - 1]) for n in cited_nums if 1 <= n <= len(hits)
-    ]
-    return Answer(text=text, citations=citations, hits=hits)
+    cited = cited_numbers(text)
+    invalid = [n for n in cited if not 1 <= n <= len(hits)]
+    citations = [Citation.from_hit(n, hits[n - 1]) for n in sorted(cited) if n not in invalid]
+    if invalid:  # never let one valid marker vouch for made-up ones
+        note = INVALID_CITATION_NOTE.format(markers=format_markers(invalid))
+        text = f"{strip_markers(text, set(invalid))}\n\n{note}"
+    return Answer(text=text, citations=citations, hits=hits, invalid_citations=invalid)

@@ -16,17 +16,40 @@ from jarvis.prompts import (
     AGENT_SYSTEM_PROMPT,
     CITATION_NUDGE,
     COULDNT_VERIFY,
+    INVALID_CITATION_NOTE,
+    INVALID_CITATION_NUDGE,
     NOT_FOUND,
+    NOT_FROM_DOCS_LABEL,
+    SEARCH_NUDGE,
     STEP_LIMIT,
 )
-from jarvis.rag.citations import Citation, SourceLedger
+from jarvis.rag.citations import (
+    Citation,
+    SourceLedger,
+    cited_numbers,
+    format_markers,
+    strip_markers,
+)
 from jarvis.tools.base import ToolContext, ToolRegistry
 
 log = logging.getLogger(__name__)
 
-__all__ = ["Agent", "AgentResult", "Confirm", "ToolTrace", "deny_all", "live_state"]
+__all__ = [
+    "Agent", "AgentResult", "Confirm", "ToolTrace", "deny_all", "live_state", "needs_facts",
+]  # fmt: skip
 
-_CITE = re.compile(r"\[(\d+)\]")
+# Greetings, thanks and "what can you do": the only things answered without the documents.
+_SMALL_TALK = re.compile(
+    r"^\s*(?:hi|hello|hey|hiya|namaste|thanks|thank you|thx|ok|okay|bye|good (?:morning|"
+    r"afternoon|evening|night)|who are you|what can you do|what do you do|how are you)"
+    r"(?:\s+(?:jarvis|there|so much|a lot|again))?[\s!.?,]*$",
+    re.I,
+)
+
+
+def needs_facts(question: str) -> bool:
+    """Anything but small talk is treated as needing facts from the documents."""
+    return not _SMALL_TALK.match(question)
 
 
 @dataclass
@@ -36,7 +59,8 @@ class AgentResult:
     sources: list[Citation]  # everything retrieved during the run
     trace: list[ToolTrace] = field(default_factory=list)
     turns: int = 0
-    stop_reason: str = "answer"  # answer | not_found | unverified | max_turns
+    stop_reason: str = "answer"  # answer | not_found | unverified | ungrounded | max_turns
+    invalid_citations: list[int] = field(default_factory=list)  # [n] markers stripped from text
 
 
 def live_state(clock: Clock, profile_path: Path) -> str:
@@ -79,7 +103,8 @@ class Agent:
         ctx = ToolContext(ledger=ledger)
         messages = [*(history or []), Message("user", question)]
         trace: list[ToolTrace] = []
-        nudged = False
+        nudged = False  # citation nudge used
+        search_nudged = False  # "use the documents" nudge used
 
         for turn in range(1, self.max_turns + 1):
             # Rebuilt before *every* call so date and profile are never stale.
@@ -100,14 +125,37 @@ class Agent:
             text = resp.text.strip()
             if text.startswith(NOT_FOUND):
                 return AgentResult(text, [], ledger.all(), trace, turn, "not_found")
-            markers = {int(n) for n in _CITE.findall(text)}
+            markers = cited_numbers(text)
             valid = [c for n in sorted(markers) if (c := ledger.get(n))]
-            if valid or (not ledger and not markers):
+            invalid = [n for n in markers if ledger.get(n) is None]
+
+            if not markers and not ledger:
+                # Nothing retrieved and nothing cited.
+                if not trace and not search_nudged and needs_facts(question):
+                    search_nudged = True
+                    messages += [Message("assistant", text), Message("user", SEARCH_NUDGE)]
+                    continue
+                if search_nudged:  # told to use the documents and still has no sources
+                    labelled = f"{NOT_FROM_DOCS_LABEL}\n\n{text}"
+                    return AgentResult(labelled, [], [], trace, turn, "ungrounded")
+                return AgentResult(text, [], [], trace, turn, "answer")  # small talk / actions
+
+            if valid and not invalid:
                 return AgentResult(text, valid, ledger.all(), trace, turn, "answer")
             if not nudged:
                 nudged = True
-                messages += [Message("assistant", text), Message("user", CITATION_NUDGE)]
+                nudge = (
+                    INVALID_CITATION_NUDGE.format(markers=format_markers(invalid))
+                    if valid else CITATION_NUDGE
+                )  # fmt: skip
+                messages += [Message("assistant", text), Message("user", nudge)]
                 continue
+            if valid:  # keep the verified part, strip and flag the rest
+                cleaned = strip_markers(text, set(invalid))
+                note = INVALID_CITATION_NOTE.format(markers=format_markers(invalid))
+                return AgentResult(
+                    f"{cleaned}\n\n{note}", valid, ledger.all(), trace, turn, "answer", invalid
+                )
             return AgentResult(COULDNT_VERIFY, [], ledger.all(), trace, turn, "unverified")
 
         return AgentResult(STEP_LIMIT, [], ledger.all(), trace, self.max_turns, "max_turns")

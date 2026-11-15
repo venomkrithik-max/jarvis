@@ -16,7 +16,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 
 from jarvis.llm.base import LLMResponse, Message, ToolCall, ToolSpec
-from jarvis.prompts import CITATION_NUDGE, NOT_FOUND
+from jarvis.prompts import NOT_FOUND, SEARCH_NUDGE, is_nudge
 
 __all__ = ["NOT_FOUND", "FakeProvider", "ScriptExhaustedError", "tool_call"]
 
@@ -106,10 +106,10 @@ class FakeProvider:
         last = messages[-1] if messages else Message("user")
         question = next(
             (m.content for m in reversed(messages)
-             if m.role == "user" and m.content != CITATION_NUDGE),
+             if m.role == "user" and not is_nudge(m.content)),
             "",
         )  # fmt: skip
-        if last.role == "tool" or last.content == CITATION_NUDGE:
+        if last.role == "tool" or (is_nudge(last.content) and last.content != SEARCH_NUDGE):
             return LLMResponse(text=self._answer_from_tools(messages, question))
         names = {t.name for t in tools}
         if names:

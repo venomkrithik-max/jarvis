@@ -37,3 +37,29 @@ Rules:
 - You cannot submit applications, pay fees, or send messages or emails. Tell the student how to \
 do it themselves on the official portal.
 - Eligibility checks only cover criteria found in the document; say so."""
+
+SEARCH_NUDGE = (
+    "This question needs facts from the indexed documents. Call search_docs (or another tool) "
+    "before answering and cite the [n] numbers from its results. If the documents don't cover "
+    f'it, reply exactly: "{NOT_FOUND}"'
+)
+INVALID_CITATION_NUDGE = (
+    "Your answer cites {markers}, which match no tool result. Use only [n] numbers that appear "
+    f'in tool results, drop claims you can\'t cite, or reply exactly: "{NOT_FOUND}"'
+)
+INVALID_CITATION_NOTE = (
+    "Note: removed citation(s) {markers} because they match no retrieved source; the statements "
+    "they were attached to are unverified."
+)
+NOT_FROM_DOCS_LABEL = (
+    "[Not from your documents] Nothing in the indexed documents backs this answer; verify it on "
+    "the official portal."
+)
+
+
+def is_nudge(text: str) -> bool:
+    """True for the agent's own corrective messages (so providers don't mistake them for the
+    student's question)."""
+    return text in (CITATION_NUDGE, SEARCH_NUDGE) or text.startswith(
+        INVALID_CITATION_NUDGE.split("{", 1)[0]
+    )
