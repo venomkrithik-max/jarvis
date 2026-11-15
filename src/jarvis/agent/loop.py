@@ -112,7 +112,9 @@ class Agent:
             resp = self.provider.chat(system, messages, self.tools.specs())
 
             if resp.tool_calls:
-                messages.append(Message("assistant", resp.text, tool_calls=list(resp.tool_calls)))
+                messages.append(Message(
+                    "assistant", resp.text, tool_calls=list(resp.tool_calls), raw=resp.raw
+                ))  # fmt: skip
                 for call in resp.tool_calls:
                     result, t = execute_tool_call(self.tools, call, ctx, self.confirm)
                     trace.append(t)
@@ -133,7 +135,10 @@ class Agent:
                 # Nothing retrieved and nothing cited.
                 if not trace and not search_nudged and needs_facts(question):
                     search_nudged = True
-                    messages += [Message("assistant", text), Message("user", SEARCH_NUDGE)]
+                    messages += [
+                        Message("assistant", text, raw=resp.raw),
+                        Message("user", SEARCH_NUDGE),
+                    ]
                     continue
                 if search_nudged:  # told to use the documents and still has no sources
                     labelled = f"{NOT_FROM_DOCS_LABEL}\n\n{text}"
@@ -148,7 +153,7 @@ class Agent:
                     INVALID_CITATION_NUDGE.format(markers=format_markers(invalid))
                     if valid else CITATION_NUDGE
                 )  # fmt: skip
-                messages += [Message("assistant", text), Message("user", nudge)]
+                messages += [Message("assistant", text, raw=resp.raw), Message("user", nudge)]
                 continue
             if valid:  # keep the verified part, strip and flag the rest
                 cleaned = strip_markers(text, set(invalid))

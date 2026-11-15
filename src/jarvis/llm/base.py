@@ -1,6 +1,7 @@
 """Provider-agnostic LLM interface with tool calling.
 
-Real providers (step 5) translate these types to/from their own wire formats.
+Real providers translate these types to/from their own wire formats. `raw` carries a provider's
+opaque per-turn state (e.g. Gemini thought signatures) so it can be sent back unchanged.
 """
 
 from __future__ import annotations
@@ -32,12 +33,21 @@ class Message:
     tool_calls: list[ToolCall] = field(default_factory=list)  # assistant turns
     tool_call_id: str | None = None  # tool turns
     name: str | None = None  # tool turns: which tool produced this
+    raw: Any = None  # assistant turns: provider-specific parts to replay verbatim
 
 
 @dataclass
 class LLMResponse:
     text: str = ""
     tool_calls: list[ToolCall] = field(default_factory=list)
+    raw: Any = None  # provider-specific; copy into the assistant Message for the next call
+
+
+class ProviderError(RuntimeError):
+    """A provider failed in a way the user should see as a plain message (no traceback)."""
+
+
+PROVIDERS = ("fake", "gemini")
 
 
 class LLMProvider(Protocol):
@@ -53,4 +63,8 @@ def get_provider(name: str) -> LLMProvider:
         from jarvis.llm.fake import FakeProvider
 
         return FakeProvider()
-    raise ValueError(f"Unknown LLM provider {name!r}. Only 'fake' exists until step 5.")
+    if name == "gemini":
+        from jarvis.llm.gemini import GeminiProvider
+
+        return GeminiProvider.from_env()
+    raise ValueError(f"Unknown LLM provider {name!r} (choose one of: {', '.join(PROVIDERS)})")

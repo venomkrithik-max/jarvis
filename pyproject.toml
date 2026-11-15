@@ -29,8 +29,11 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-m 'not slow'"
-markers = ["slow: needs the real ONNX embedding model (~80 MB download on first run)"]
+addopts = "-m 'not slow and not live'"
+markers = [
+    "slow: needs the real ONNX embedding model (~80 MB download on first run)",
+    "live: calls a real LLM API (needs a key in .env; costs quota). Run: pytest -m live",
+]
 filterwarnings = ["ignore::DeprecationWarning:chromadb.*"]
 
 [tool.ruff]
