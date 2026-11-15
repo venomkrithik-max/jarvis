@@ -85,7 +85,7 @@ To poke at it by hand you can use the MCP Inspector (needs Node.js):
 
 | value | behaviour |
 |---|---|
-| `elicit` (default) | Jarvis asks you through the MCP client (elicitation) before saving. Clients that can't show such prompts get a clear error instead. |
+| `elicit` (default) | Jarvis asks you through the MCP client (elicitation) before saving. Clients that can't show such prompts get a clear error instead; a prompt left unanswered for 120 s counts as "not confirmed". |
 | `client` | Rely on the MCP client's own tool-approval prompt. |
 | `deny` | `set_reminder` is never run over MCP. |
 

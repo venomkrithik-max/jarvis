@@ -1,6 +1,6 @@
 # STATUS
 
-_Last updated: 2026-11-15 (session 3)_
+_Last updated: 2026-11-15 (session 4: review fixes)_
 
 ## Plan (MVP, student-benefits mode)
 
@@ -8,10 +8,51 @@ _Last updated: 2026-11-15 (session 3)_
 |---|---|---|
 | 1 | Ingestion + RAG with citations (local Chroma, CPU embeddings) | done (approved) |
 | 2 | Agent loop + tools: `search_docs`, `check_eligibility`, `deadline_tracker`, `set_reminder` | done (approved) |
-| 3 | MCP server (Python MCP SDK) exposing the same tools | **done, awaiting review** |
+| 3 | MCP server (Python MCP SDK) exposing the same tools | done; review fixes applied, **awaiting OK** |
 | 4 | Evals: 30+ golden Q&A, retrieval hit rate, faithfulness, eligibility correctness, one command | not started |
 | 5 | Real LLM providers behind the interface, keys via `.env` | interface (with tool calling) + fake only |
 | later | FastAPI app, personal-monitoring mode, nanoGPT | out of MVP scope |
+
+## Review fixes (session 4)
+
+Each fix started with a failing test. Now 254 fast tests pass plus 1 slow; ruff is clean.
+
+1. **Grounding.** If a factual question gets an answer with no tool call (empty ledger, no `[n]`),
+   the agent nudges once (`SEARCH_NUDGE`) to use `search_docs`. If the answer still has no
+   sources, it's returned prefixed with `NOT_FROM_DOCS_LABEL` ("[Not from your documents] ..."),
+   with `stop_reason=ungrounded`. Small talk (greetings, thanks, "what can you do") is exempt via
+   `needs_facts()`. So are runs where a tool was called but returned no sources (e.g. a reminder).
+2. **Citations.** An `[n]` missing from the ledger is no longer excused by a valid marker
+   elsewhere. The agent nudges once, naming the bad markers. If they're still there, it strips
+   them, appends a visible "removed citation(s) ... unverified" note, and reports
+   `invalid_citations`. If no valid marker remains, the result is still `COULDNT_VERIFY`.
+   `jarvis ask` (plain RAG) also strips and flags. The FakeProvider ignores all nudges when
+   looking for the question.
+3. **Conflicting eligibility rules.** Same field, different rules (e.g. a separate income limit
+   per category), and the profile passes one but fails another: each of those reasons becomes
+   `unknown` with `conflict: true`, the detail lists every stated rule, and the verdict is
+   `unknown`, not `not_eligible`. If the profile passes or fails all of them, the outcome is
+   certain and kept. A failure on another field still gives `not_eligible`. Rupee amounts now
+   use Indian grouping (Rs 2,50,000).
+4. **"India" is not a state.** It's removed from the regex domicile list, so "resident of India"
+   adds no rule while "residents of India and domiciled in StateX" still yields StateX.
+   LLM-extracted `domicile_state` values that aren't Indian states are dropped.
+5. **`jarvis chat` confirmation.** I confirmed `cmd_chat` passes `_cli_confirm`: a y/N prompt on a
+   TTY, `--yes` auto-approves, and anything non-interactive is skipped with a hint. New
+   `tests/test_cli.py` runs the real CLI on a temp data dir: yes saves, no writes nothing,
+   non-tty skips unless `--yes`. The wiring was already correct, so these tests passed on the
+   first run.
+   **MCP in Claude Desktop: not tested.** Testing needs a Desktop config edit, which is yours to
+   make. Desktop 5.11492.5 is installed and its `mcp.log` is empty, so there's no local evidence.
+   Public reports conflict: older ones say Desktop doesn't support elicitation; a 2026-08 bug
+   report says some Desktop sessions advertise it but never show the prompt. Expected behaviour:
+   - `elicit` + no elicitation capability: a clear error naming `JARVIS_MCP_CONFIRM=client`.
+   - `elicit` + capability advertised but no prompt shown: on legacy connections the call now
+     fails after 120 s ("No answer ...", nothing saved) instead of hanging. A modern connection
+     returns `InputRequiredResult`, so the server never waits.
+   - `client`: saves immediately, relying on Desktop's own per-tool approval prompt.
+   - `deny`: always refuses.
+   **Recommendation:** try `elicit` once. If you see no prompt, switch to `client`.
 
 ## Step 3: what exists
 
@@ -49,7 +90,8 @@ _Last updated: 2026-11-15 (session 3)_
   *every* call and never accumulates in history. One `SourceLedger` per run gives every retrieved
   chunk a stable `[n]` across tool calls. Final-answer check: cited numbers must exist in the ledger;
   if sources were retrieved (or `[n]` markers appear with nothing retrieved) and no valid citation
-  is present, nudge once, then return `COULDNT_VERIFY` plus the retrieved sources. The exact
+  is present, nudge once, then return `COULDNT_VERIFY` plus the retrieved sources (tightened in
+  session 4, see above). The exact
   `NOT_FOUND` reply is accepted without citations. Bad args and tool exceptions go back to the model
   as errors.
 - **Tools** (`tools/`, built by `create_tools(store, clock, llm, ...)`):
@@ -105,10 +147,13 @@ _Last updated: 2026-11-15 (session 3)_
 
 1. You: real docs into `data/raw/` + `data/profile.json`, then `jarvis ingest` and try `jarvis chat`.
 2. Try Jarvis in Claude Desktop with the README snippet (I did not touch your Desktop config).
-3. Review step 3; on OK, step 4 (golden set of 30+ Q&A + one-command eval runner). It should include
+3. Review the session-4 fixes; on OK, step 4 (golden set of 30+ Q&A + one-command eval runner). It should include
    eligibility cases with known verdicts, deadline questions, and "not in the docs" questions.
 
 ## Open questions
+
+- Conflicting per-category rules: should eligibility use `category` from the profile to pick
+  the right rule? That would need category-aware extraction (LLM path). Today it's `unknown`.
 
 - Which LLM provider(s) first in step 5?
 - GitHub remote: still local-only; create a private remote when you want.
