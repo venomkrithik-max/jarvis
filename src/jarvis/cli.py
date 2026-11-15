@@ -1,4 +1,4 @@
-"""Command line: `jarvis ingest | ask | fetch | stats`."""
+"""Command line: `jarvis ingest | ask | fetch | chat | due | stats | llm-check`."""
 
 from __future__ import annotations
 
@@ -6,10 +6,12 @@ import argparse
 import json
 import logging
 import sys
+import time
 from datetime import timedelta
 
 from jarvis.clock import SystemClock
 from jarvis.config import Settings
+from jarvis.llm.base import ProviderError
 
 
 def _store(settings: Settings):
@@ -148,6 +150,29 @@ def cmd_due(args, settings: Settings) -> int:
     return 0
 
 
+def cmd_llm_check(args, settings: Settings) -> int:
+    """Two tiny calls to confirm the key, model and tool calling work. Runs no tools."""
+    from jarvis.llm import Message, ToolSpec, get_provider
+
+    llm = get_provider(settings.llm_provider)
+    print(f"provider={settings.llm_provider} {llm!r}")
+    t0 = time.monotonic()
+    text = llm.chat("Reply with the single word OK.", [Message("user", "ping")]).text
+    print(f"text reply: {'ok' if text.strip() else 'EMPTY'} ({time.monotonic() - t0:.1f}s)")
+    probe = ToolSpec("search_docs", "Search the indexed documents.", {
+        "type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"],
+    })  # fmt: skip
+    t0 = time.monotonic()
+    resp = llm.chat(
+        "Always use the search_docs tool first.",
+        [Message("user", "Search the documents for the exam fee last date.")],
+        [probe],
+    )
+    ok = any(c.name == "search_docs" for c in resp.tool_calls)
+    print(f"tool call: {'ok' if ok else 'NOT MADE'} ({time.monotonic() - t0:.1f}s)")
+    return 0 if ok and text.strip() else 1
+
+
 def cmd_stats(args, settings: Settings) -> int:
     store = _store(settings)
     sources = store.source_hashes()
@@ -196,12 +221,20 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("stats", help="show what is indexed")
     p.set_defaults(func=cmd_stats)
 
+    p = sub.add_parser("llm-check", help="check the LLM provider (key, model, tool calling)")
+    p.set_defaults(func=cmd_llm_check)
+
     args = parser.parse_args(argv)
     logging.basicConfig(
         level=logging.INFO if args.verbose else logging.WARNING,
         format="%(levelname)s %(name)s: %(message)s",
     )
-    return args.func(args, Settings.from_env())
+    settings = Settings.from_env()
+    try:
+        return args.func(args, settings)
+    except ProviderError as exc:  # plain message, no traceback
+        print(f"LLM provider error: {exc}")
+        return 1
 
 
 if __name__ == "__main__":

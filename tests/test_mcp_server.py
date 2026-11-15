@@ -344,3 +344,14 @@ def test_confirm_mode_setting(monkeypatch):
 def test_build_server_rejects_unknown_confirm_mode(tools):
     with pytest.raises(ValueError):
         build_server(tools, confirm_mode="yolo")
+
+
+def test_startup_errors_are_unwrapped_from_exception_groups():
+    from jarvis.llm.base import ProviderError
+    from jarvis.mcp_server import startup_error_message
+
+    exc = BaseExceptionGroup("unhandled errors in a TaskGroup", [
+        ExceptionGroup("inner", [ProviderError("GEMINI_API_KEY is not set.")])
+    ])  # fmt: skip
+    assert startup_error_message(exc) == "GEMINI_API_KEY is not set."
+    assert startup_error_message(ValueError("plain")) == "plain"

@@ -8,6 +8,8 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
+from jarvis.llm.base import PROVIDERS
+
 
 def _choice(name: str, allowed: tuple[str, ...], default: str) -> str:
     value = os.environ.get(name, default).strip().lower()
@@ -51,7 +53,7 @@ class Settings:
         return cls(
             data_dir=Path(env("JARVIS_DATA_DIR", "data")),
             embedder=env("JARVIS_EMBEDDER", "minilm"),
-            llm_provider=env("JARVIS_LLM_PROVIDER", "fake"),
+            llm_provider=_choice("JARVIS_LLM_PROVIDER", PROVIDERS, "fake"),
             collection=env("JARVIS_COLLECTION", "student_docs"),
             chunk_size=int(env("JARVIS_CHUNK_SIZE", "800")),
             chunk_overlap=int(env("JARVIS_CHUNK_OVERLAP", "120")),

@@ -302,6 +302,13 @@ async def _serve() -> None:
         await server.run(read_stream, write_stream, server.create_initialization_options())
 
 
+def startup_error_message(exc: BaseException) -> str:
+    """The first real error inside (possibly nested) exception groups."""
+    while isinstance(exc, BaseExceptionGroup) and exc.exceptions:
+        exc = exc.exceptions[0]
+    return str(exc)
+
+
 def main() -> None:
     logging.basicConfig(
         stream=sys.stderr,
@@ -313,5 +320,5 @@ def main() -> None:
     except KeyboardInterrupt:
         pass
     except Exception as exc:  # startup errors: one clear line on stderr, non-zero exit
-        log.error("jarvis-mcp failed to start: %s", exc)
+        log.error("jarvis-mcp failed to start: %s", startup_error_message(exc))
         sys.exit(1)

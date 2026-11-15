@@ -62,3 +62,43 @@ def test_chat_without_tty_skips_unless_yes(data_dir, monkeypatch, capsys):
     assert "rerun with --yes" in capsys.readouterr().out
     cli.main(["chat", QUESTION, "--yes"])
     assert prompts == [] and len(reminders(data_dir)) == 1
+
+
+# ---- provider wiring (step A) ---------------------------------------------------------------
+
+
+def test_provider_errors_print_a_plain_message(data_dir, monkeypatch, capsys):
+    from jarvis.llm.base import ProviderError
+
+    def broken(name):
+        raise ProviderError("GEMINI_API_KEY is not set. Put it in .env (see .env.example).")
+
+    monkeypatch.setattr("jarvis.llm.get_provider", broken)
+    assert cli.main(["chat", "When is the exam fee due?"]) == 1
+    assert cli.main(["ask", "When is the exam fee due?"]) == 1
+    out = capsys.readouterr()
+    assert out.out.count("LLM provider error: GEMINI_API_KEY is not set") == 2
+    assert "Traceback" not in out.out + out.err
+
+
+def test_unknown_provider_setting_is_rejected(data_dir, monkeypatch):
+    monkeypatch.setenv("JARVIS_LLM_PROVIDER", "gpt-9")
+    with pytest.raises(ValueError, match="fake, gemini"):
+        cli.main(["stats"])
+
+
+def test_llm_check_with_fake_provider(data_dir, capsys):
+    assert cli.main(["llm-check"]) == 0
+    out = capsys.readouterr().out
+    assert "provider=fake" in out and "tool call: ok" in out
+
+
+def test_llm_check_reports_failure(data_dir, monkeypatch, capsys):
+    from jarvis.llm.base import ProviderError
+
+    def broken(name):
+        raise ProviderError("Gemini rejected the request (401): check GEMINI_API_KEY in .env.")
+
+    monkeypatch.setattr("jarvis.llm.get_provider", broken)
+    assert cli.main(["llm-check"]) == 1
+    assert "401" in capsys.readouterr().out

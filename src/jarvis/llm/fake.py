@@ -88,6 +88,9 @@ class FakeProvider:
         self._script = list(script) if script is not None else None
         self.calls: list[ChatCall] = []
 
+    def __repr__(self) -> str:
+        return f"FakeProvider({'scripted' if self._script is not None else 'heuristic'})"
+
     def chat(
         self, system: str, messages: list[Message], tools: list[ToolSpec] | None = None
     ) -> LLMResponse:
