@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 import sys
+from datetime import timedelta
 
+from jarvis.clock import SystemClock
 from jarvis.config import Settings
 
 
@@ -61,6 +64,8 @@ def cmd_ask(args, settings: Settings) -> int:
 
 
 def cmd_fetch(args, settings: Settings) -> int:
+    import httpx
+
     from jarvis.ingest.fetch import FetchRefusedError, fetch_to_raw
 
     try:
@@ -68,7 +73,78 @@ def cmd_fetch(args, settings: Settings) -> int:
     except FetchRefusedError as exc:
         print(f"Refused: {exc}")
         return 2
+    except httpx.HTTPError as exc:
+        print(f"Fetch failed: {exc}")
+        return 1
     print(f"Saved {path} (run `jarvis ingest` next)")
+    return 0
+
+
+def _cli_confirm(auto_yes: bool):
+    def confirm(call, verdict) -> bool:
+        if auto_yes:
+            return True
+        if not sys.stdin.isatty():
+            print(f"(skipped {call.name}: needs confirmation; rerun with --yes)")
+            return False
+        reply = input(f"Allow {call.name}({json.dumps(call.arguments)})? [y/N] ")
+        return reply.strip().lower() in {"y", "yes"}
+
+    return confirm
+
+
+def cmd_chat(args, settings: Settings) -> int:
+    from jarvis.agent.loop import Agent
+    from jarvis.llm import get_provider
+    from jarvis.tools import create_tools
+
+    clock = SystemClock()
+    llm = get_provider(settings.llm_provider)
+    tools = create_tools(
+        _store(settings), clock, llm,
+        profile_path=settings.profile_path, reminders_path=settings.reminders_path,
+        max_distance=settings.max_distance,
+    )  # fmt: skip
+    agent = Agent(llm, tools, clock, settings.profile_path,
+                  max_turns=settings.max_turns, confirm=_cli_confirm(args.yes))  # fmt: skip
+    res = agent.run(args.question)
+    print(res.text)
+    shown = res.citations or (res.sources if res.stop_reason == "unverified" else [])
+    if shown:
+        print("\nSources:" if res.citations else "\nRetrieved (unverified):")
+        for c in shown:
+            print("  " + c.label())
+    if args.trace:
+        print(f"\nTrace ({res.turns} model calls, stop={res.stop_reason}):")
+        for t in res.trace:
+            print(f"  -> {t.name}({json.dumps(t.arguments)})  [{t.decision}] {t.outcome}")
+    return 0
+
+
+def cmd_due(args, settings: Settings) -> int:
+    from jarvis.tools.reminders import ReminderStore
+
+    clock = SystemClock()
+    store = ReminderStore(settings.reminders_path, clock)
+    if args.done:
+        ok = store.mark_done(args.done)
+        print(f"Reminder {args.done} marked done." if ok else f"No open reminder {args.done}.")
+        return 0 if ok else 1
+    items = store.list() if args.all else store.due(timedelta(days=args.within))
+    if not items:
+        print("Nothing due." if not args.all else "No open reminders.")
+        return 0
+    now = clock.now()
+    for r in items:
+        delta = r.due_at - now
+        if delta.total_seconds() < 0:
+            when = "OVERDUE"
+        elif delta.days == 0:
+            when = "due today" if r.due_at.date() == now.date() else "in <1 day"
+        else:
+            when = f"in {delta.days} days"
+        src = f"  [{r.source}]" if r.source else ""
+        print(f"{r.id}  {r.due_at:%Y-%m-%d %H:%M}  {when:<10}  {r.text}{src}")
     return 0
 
 
@@ -104,6 +180,18 @@ def main(argv: list[str] | None = None) -> int:
     )
     p.add_argument("--title", default="")
     p.set_defaults(func=cmd_fetch)
+
+    p = sub.add_parser("chat", help="ask the agent (uses tools: search, eligibility, deadlines...)")
+    p.add_argument("question")
+    p.add_argument("--yes", action="store_true", help="auto-approve tools that need confirmation")
+    p.add_argument("--trace", action="store_true", help="show tool calls and safety decisions")
+    p.set_defaults(func=cmd_chat)
+
+    p = sub.add_parser("due", help="show reminders that are due/overdue")
+    p.add_argument("--within", type=int, default=7, help="days ahead to include (default 7)")
+    p.add_argument("--all", action="store_true", help="list every open reminder")
+    p.add_argument("--done", metavar="ID", help="mark a reminder done")
+    p.set_defaults(func=cmd_due)
 
     p = sub.add_parser("stats", help="show what is indexed")
     p.set_defaults(func=cmd_stats)
