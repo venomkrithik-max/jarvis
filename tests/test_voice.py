@@ -152,3 +152,18 @@ def test_transcriber_never_downloads_a_missing_model(tmp_path):
     with pytest.raises(VoiceSetupError, match="jarvis voice-setup"):
         WhisperTranscriber("base.en", tmp_path / "models")
     assert not (tmp_path / "models").exists()  # nothing was created or fetched
+
+
+def test_transcriber_uses_cpu_settings_and_the_vocabulary_hint():
+    from jarvis.voice import VOCAB_HINT
+
+    class FakeModel:
+        def transcribe(self, audio, **kw):
+            self.kw = kw
+            return iter([type("Seg", (), {"text": " AICTE Pragati "})()]), None
+
+    t = WhisperTranscriber.__new__(WhisperTranscriber)
+    t.model = FakeModel()
+    assert t.transcribe(SPEECH) == "AICTE Pragati"
+    assert t.model.kw["initial_prompt"] == VOCAB_HINT and "Pragati" in VOCAB_HINT
+    assert t.model.kw["language"] == "en"

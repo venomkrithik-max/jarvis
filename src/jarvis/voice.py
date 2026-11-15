@@ -16,6 +16,7 @@ points to `jarvis voice-setup`, which shows the size and asks first.
 from __future__ import annotations
 
 import contextlib
+import logging
 import re
 import shutil
 import subprocess
@@ -34,6 +35,9 @@ SILENCE_LEVEL = 1e-4
 MAX_SPOKEN_CHARS = 600
 # Approximate download sizes of the CTranslate2 conversions (Systran/faster-whisper-*).
 MODEL_SIZES_MB = {"tiny.en": 75, "base.en": 145, "small.en": 485}
+# Domain words Whisper otherwise mishears ("AICTE Pragati" -> "8th Pragathi"). Only a decoding
+# hint for the local model; it contains nothing personal.
+VOCAB_HINT = "VTU, AICTE, Pragati, Saksham, NSP, SSP, CGPA, SGPA, USN, scholarship, circular, DBMS."
 QUIT_WORDS = {"quit", "exit", "stop", "goodbye", "bye", "bye jarvis", "q"}
 MIC_HINT = (
     "I heard only silence. If you didn't see a microphone prompt, allow it: System Settings > "
@@ -180,9 +184,11 @@ class WhisperTranscriber:
                 f"{f' (about {size} MB)' if size else ''}; it asks before downloading."
             )
         try:
+            import ctranslate2
             from faster_whisper import WhisperModel
         except ImportError as exc:
             raise VoiceSetupError("Voice packages missing: pip install -e '.[voice]'") from exc
+        ctranslate2.set_log_level(logging.ERROR)  # hide its "try device='mps'" tip; we stay on CPU
         # device="cpu" explicitly: never touch the GPU (MPS is busy with training).
         self.model = WhisperModel(str(path), device="cpu", compute_type="int8",
                                   cpu_threads=cpu_threads)  # fmt: skip
@@ -190,7 +196,7 @@ class WhisperTranscriber:
     def transcribe(self, audio: np.ndarray) -> str:
         segments, _info = self.model.transcribe(
             audio, language="en", beam_size=1, vad_filter=True,
-            condition_on_previous_text=False,
+            condition_on_previous_text=False, initial_prompt=VOCAB_HINT,
         )  # fmt: skip
         return " ".join(s.text.strip() for s in segments).strip()
 
