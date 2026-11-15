@@ -3,9 +3,6 @@ sent anywhere; `jarvis due` is how reminders surface."""
 
 from __future__ import annotations
 
-import json
-import os
-import tempfile
 import uuid
 from dataclasses import asdict, dataclass
 from datetime import datetime, time, timedelta
@@ -13,6 +10,8 @@ from pathlib import Path
 
 from jarvis.clock import IST, Clock
 from jarvis.llm.base import ToolSpec
+from jarvis.sensitive import check_safe_to_store
+from jarvis.storage import read_json, write_json_atomic
 from jarvis.tools.base import Effect, Tool, ToolContext
 
 DEFAULT_TIME = time(9, 0)
@@ -51,27 +50,16 @@ class ReminderStore:
         self.clock = clock
 
     def _load(self) -> list[Reminder]:
-        if not self.path.exists():
-            return []
-        data = json.loads(self.path.read_text(encoding="utf-8"))
-        return [Reminder(**r) for r in data.get("reminders", [])]
+        return [Reminder(**r) for r in read_json(self.path, {"reminders": []}).get("reminders", [])]
 
     def _save(self, reminders: list[Reminder]) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        payload = json.dumps({"reminders": [asdict(r) for r in reminders]}, indent=2)
-        fd, tmp = tempfile.mkstemp(dir=self.path.parent, prefix=".reminders-", suffix=".tmp")
-        try:
-            with os.fdopen(fd, "w", encoding="utf-8") as fh:
-                fh.write(payload + "\n")
-            os.replace(tmp, self.path)  # atomic: a crash never leaves a half-written file
-        except BaseException:
-            Path(tmp).unlink(missing_ok=True)
-            raise
+        write_json_atomic(self.path, {"reminders": [asdict(r) for r in reminders]})
 
     def add(self, text: str, due: str, source: str = "") -> Reminder:
         text = text.strip()
         if not text:
             raise ValueError("reminder text is empty")
+        check_safe_to_store(text)
         now = self.clock.now()
         due_at = parse_due(due)
         if due_at <= now:

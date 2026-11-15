@@ -111,3 +111,84 @@ def test_listing_reminders_is_rendered_locally(make_assistant):
     a.ask("remind me to pay the exam fee on 2026-11-19")
     r = a.ask("what are my reminders?")
     assert "pay the exam fee" in r.text and llm.calls == []
+
+
+# ---- step D: notes and tasks ----------------------------------------------------------------
+
+
+def mem_entries(tmp_path):
+    import json
+
+    path = tmp_path / "memory.json"
+    return json.loads(path.read_text())["entries"] if path.exists() else []
+
+
+@pytest.mark.parametrize(
+    ("question", "kind", "text"),
+    [
+        ("note that the lab exam is in room 204", "note", "the lab exam is in room 204"),
+        ("remember that my hostel room is B-12", "note", "my hostel room is B-12"),
+        ("Note: bring the calculator", "note", "bring the calculator"),
+        ("add a task: finish the DBMS lab record", "task", "finish the DBMS lab record"),
+        ("add buy printer paper to my to-do list", "task", "buy printer paper"),
+    ],
+)
+def test_explicit_save_requests_are_confirmed_and_saved(make_assistant, tmp_path, question,
+                                                        kind, text):  # fmt: skip
+    asked = []
+    a, llm = make_assistant(confirm=lambda call, verdict: asked.append(call.name) or True)
+    r = a.ask(question)
+    assert r.mode is Mode.PERSONAL and len(asked) == 1 and llm.calls == []
+    [entry] = mem_entries(tmp_path)
+    assert (entry["kind"], entry["text"]) == (kind, text)
+
+
+def test_task_with_a_due_date(make_assistant, tmp_path):
+    a, _ = make_assistant()
+    a.ask("add a task: submit the lab record by friday")
+    [entry] = mem_entries(tmp_path)
+    assert entry["text"] == "submit the lab record" and entry["due"].startswith("2026-11-20")
+
+
+def test_declined_save_writes_nothing(make_assistant, tmp_path):
+    a, _ = make_assistant(confirm=lambda call, verdict: False)
+    assert "not saved" in a.ask("note that the lab exam is in room 204").text.lower()
+    assert mem_entries(tmp_path) == []
+
+
+def test_sensitive_save_is_refused_before_asking(make_assistant, tmp_path):
+    asked = []
+    a, _ = make_assistant(confirm=lambda call, verdict: asked.append(1) or True)
+    r = a.ask("note that my USN is 1VV21AI001")
+    assert asked == [] and mem_entries(tmp_path) == []
+    assert "won't save" in r.text and "USN" in r.text
+
+
+def test_questions_never_save_anything(make_assistant, tmp_path):
+    a, _ = make_assistant()
+    for q in ["remember how recursion works", "what is a task scheduler?", "show my notes"]:
+        a.ask(q)
+    assert mem_entries(tmp_path) == []
+
+
+def test_list_tasks_notes_and_search_are_local(make_assistant):
+    a, llm = make_assistant()
+    a.ask("add a task: finish the DBMS lab record")
+    a.ask("note that the lab exam is in room 204")
+    a.ask("note that hostel wifi resets at midnight")
+    tasks = a.ask("what are my tasks?").text
+    assert "finish the DBMS lab record" in tasks and "room 204" not in tasks
+    notes = a.ask("show my notes").text
+    assert "room 204" in notes and "midnight" in notes and "DBMS" not in notes
+    found = a.ask("what did I note about the lab exam?").text
+    assert "room 204" in found and "midnight" not in found
+    assert llm.calls == []  # personal data never went to the model
+
+
+def test_complete_task_by_id(make_assistant, tmp_path):
+    a, _ = make_assistant()
+    a.ask("add a task: pay hostel fee")
+    task_id = mem_entries(tmp_path)[0]["id"]
+    r = a.ask(f"mark task {task_id} done")
+    assert "done" in r.text.lower() and mem_entries(tmp_path)[0]["done"] is True
+    assert "pay hostel fee" not in a.ask("what are my tasks").text

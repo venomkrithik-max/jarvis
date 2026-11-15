@@ -191,6 +191,69 @@ def cmd_llm_check(args, settings: Settings) -> int:
     return 0 if ok and text.strip() else 1
 
 
+def _memory(settings: Settings):
+    from jarvis.memory import MemoryStore
+
+    return MemoryStore(settings.memory_path, SystemClock())
+
+
+def _yes_no(prompt: str, auto_yes: bool) -> bool | None:
+    """True/False from the user; None when there's no terminal to ask (and no --yes)."""
+    if auto_yes:
+        return True
+    if not sys.stdin.isatty():
+        return None
+    return input(prompt).strip().lower() in {"y", "yes"}
+
+
+def cmd_memory(args, settings: Settings) -> int:
+    store = _memory(settings)
+    if args.action == "list":
+        entries = store.list(kind=args.kind, include_done=args.all)
+        if not entries:
+            print("Memory is empty." if not args.kind else f"No {args.kind}s.")
+            return 0
+        for e in entries:
+            due = f"  due {e.due_at:%Y-%m-%d %H:%M}" if e.due_at else ""
+            done = "  [done]" if e.done else ""
+            print(f"{e.id}  {e.kind:<4}  {e.text}{due}{done}")
+        return 0
+    if args.action == "delete":
+        if not args.id:
+            print("Usage: jarvis memory delete <id>")
+            return 2
+        ok = store.delete(args.id)
+        print(f"Deleted {args.id}." if ok else f"No entry {args.id}.")
+        return 0 if ok else 1
+    n = len(store.list(include_done=True))
+    answer = _yes_no(f"Delete all {n} memory entries? [y/N] ", args.yes)
+    if answer is None:
+        print("Refusing to clear without confirmation; rerun with --yes.")
+        return 1
+    if not answer:
+        print("Nothing deleted.")
+        return 0
+    print(f"Deleted {store.clear()} entries.")
+    return 0
+
+
+def cmd_tasks(args, settings: Settings) -> int:
+    store = _memory(settings)
+    if args.done:
+        ok = store.complete(args.done)
+        print(f"Task {args.done} marked done." if ok else f"No open task {args.done}.")
+        return 0 if ok else 1
+    tasks = sorted(store.list(kind="task", include_done=args.all),
+                   key=lambda e: (e.due_at is None, e.due or ""))  # fmt: skip
+    if not tasks:
+        print("No open tasks.")
+        return 0
+    for e in tasks:
+        due = f"{e.due_at:%Y-%m-%d %H:%M}" if e.due_at else "no date"
+        print(f"{e.id}  {due:<16}  {e.text}{'  [done]' if e.done else ''}")
+    return 0
+
+
 def cmd_stats(args, settings: Settings) -> int:
     store = _store(settings)
     sources = store.source_hashes()
@@ -237,6 +300,19 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--all", action="store_true", help="list every open reminder")
     p.add_argument("--done", metavar="ID", help="mark a reminder done")
     p.set_defaults(func=cmd_due)
+
+    p = sub.add_parser("memory", help="list/delete/clear saved notes and tasks (local only)")
+    p.add_argument("action", choices=["list", "delete", "clear"])
+    p.add_argument("id", nargs="?", help="entry id (for delete)")
+    p.add_argument("--kind", choices=["note", "task"])
+    p.add_argument("--all", action="store_true", help="include completed tasks")
+    p.add_argument("--yes", action="store_true", help="don't ask before clear")
+    p.set_defaults(func=cmd_memory)
+
+    p = sub.add_parser("tasks", help="show open tasks")
+    p.add_argument("--all", action="store_true", help="include completed tasks")
+    p.add_argument("--done", metavar="ID", help="mark a task done")
+    p.set_defaults(func=cmd_tasks)
 
     p = sub.add_parser("stats", help="show what is indexed")
     p.set_defaults(func=cmd_stats)

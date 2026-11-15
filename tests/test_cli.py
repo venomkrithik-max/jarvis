@@ -121,3 +121,47 @@ def test_chat_general_mode_is_labelled_even_with_the_offline_provider(data_dir, 
     out = capsys.readouterr().out
     assert out.startswith("[general] [General answer, not from your documents]")
     assert "Sources:" not in out
+
+
+# ---- step D: memory commands ----------------------------------------------------------------
+
+
+def _seed_memory(data_dir):
+    from jarvis.clock import SystemClock
+    from jarvis.memory import MemoryStore
+
+    m = MemoryStore(data_dir / "memory.json", SystemClock())
+    return m.add("note", "lab exam in room 204"), m.add("task", "finish DBMS record")
+
+
+def test_memory_list_delete_clear(data_dir, monkeypatch, capsys):
+    note, task = _seed_memory(data_dir)
+    assert cli.main(["memory", "list"]) == 0
+    out = capsys.readouterr().out
+    assert note.id in out and task.id in out and "room 204" in out
+    cli.main(["memory", "list", "--kind", "task"])
+    assert "room 204" not in capsys.readouterr().out
+    assert cli.main(["memory", "delete", note.id]) == 0
+    assert cli.main(["memory", "delete", note.id]) == 1
+    _tty(monkeypatch, "n")
+    cli.main(["memory", "clear"])
+    assert "finish DBMS record" in (data_dir / "memory.json").read_text()
+    _tty(monkeypatch, "y")
+    cli.main(["memory", "clear"])
+    assert "finish DBMS record" not in (data_dir / "memory.json").read_text()
+
+
+def test_memory_clear_without_tty_needs_yes(data_dir, monkeypatch, capsys):
+    _seed_memory(data_dir)
+    _tty(monkeypatch, None)
+    assert cli.main(["memory", "clear"]) == 1
+    assert cli.main(["memory", "clear", "--yes"]) == 0
+
+
+def test_tasks_command(data_dir, capsys):
+    _, task = _seed_memory(data_dir)
+    cli.main(["tasks"])
+    assert "finish DBMS record" in capsys.readouterr().out
+    assert cli.main(["tasks", "--done", task.id]) == 0
+    cli.main(["tasks"])
+    assert "No open tasks" in capsys.readouterr().out

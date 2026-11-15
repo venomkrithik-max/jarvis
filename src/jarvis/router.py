@@ -43,8 +43,8 @@ _PERSONAL = [
     (r"\b(?:set|add|create|make)\s+(?:a\s+|an\s+|new\s+)?reminder\b", "reminder request"),
     (r"\badd\s+(?:a\s+|an\s+|new\s+)?(?:task|to-?do)\b", "add task"),
     (r"\badd\s+.+\s+to\s+my\s+(?:tasks?|to-?dos?|to-?do\s+list|list)\b", "add task"),
-    (_LEAD + r"(?:note\s+that|note:|make\s+a\s+note|take\s+a\s+note|save\s+(?:a\s+)?note"
-     r"|remember\s+that|remember\s+my)\b", "save note"),
+    (_LEAD + r"(?:note\s+that\b|note\s*:|(?:make|take|save)\s+(?:a\s+)?note\b"
+     r"|remember\s+that\b|remember\s+my\b)", "save note"),
     (r"\b(?:what\s+are|show(?:\s+me)?|list|read(?:\s+me)?|tell\s+me)\s+my\s+"
      r"(?:tasks|to-?dos?|notes|reminders)\b", "list personal items"),
     (r"\bwhat(?:'s|\s+is)\s+on\s+my\s+(?:list|to-?do|plate)\b", "list personal items"),

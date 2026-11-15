@@ -355,3 +355,9 @@ def test_startup_errors_are_unwrapped_from_exception_groups():
     ])  # fmt: skip
     assert startup_error_message(exc) == "GEMINI_API_KEY is not set."
     assert startup_error_message(ValueError("plain")) == "plain"
+
+
+async def test_personal_tools_are_not_exposed_over_mcp(tools):
+    async with Client(build_server(tools)) as client:
+        names = {t.name for t in (await client.list_tools()).tools}
+    assert not names & {"save_note", "add_task", "complete_task"}
