@@ -1,0 +1,42 @@
+"""Runtime settings, read from the environment (and an optional .env file)."""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+
+@dataclass(frozen=True)
+class Settings:
+    data_dir: Path
+    embedder: str
+    llm_provider: str
+    collection: str
+    chunk_size: int
+    chunk_overlap: int
+    max_distance: float
+
+    @property
+    def raw_dir(self) -> Path:
+        return self.data_dir / "raw"
+
+    @property
+    def chroma_dir(self) -> Path:
+        return self.data_dir / "chroma"
+
+    @classmethod
+    def from_env(cls) -> Settings:
+        load_dotenv()
+        env = os.environ.get
+        return cls(
+            data_dir=Path(env("JARVIS_DATA_DIR", "data")),
+            embedder=env("JARVIS_EMBEDDER", "minilm"),
+            llm_provider=env("JARVIS_LLM_PROVIDER", "fake"),
+            collection=env("JARVIS_COLLECTION", "student_docs"),
+            chunk_size=int(env("JARVIS_CHUNK_SIZE", "800")),
+            chunk_overlap=int(env("JARVIS_CHUNK_OVERLAP", "120")),
+            max_distance=float(env("JARVIS_MAX_DISTANCE", "0.8")),
+        )

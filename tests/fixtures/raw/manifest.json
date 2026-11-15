@@ -1,0 +1,14 @@
+{
+  "files": {
+    "sample_circular.txt": {
+      "doc_type": "circular",
+      "publisher": "Sample University",
+      "published": "2026-11-01",
+      "url": "https://example.org/circulars/exam-fee"
+    },
+    "sample_scholarship.html": {
+      "doc_type": "scholarship",
+      "publisher": "Example Foundation"
+    }
+  }
+}

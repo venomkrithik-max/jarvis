@@ -1,0 +1,9 @@
+SAMPLE CIRCULAR: Examination fee payment schedule (synthetic test fixture, not an official document)
+
+All affiliated colleges are informed that the examination fee for the odd semester
+examinations must be paid through the college portal.
+
+The last date for payment of examination fee without fine is 20 November 2026.
+Payment with a late fee of Rs 500 is permitted until 27 November 2026.
+
+Principals are requested to bring this circular to the notice of all students.
