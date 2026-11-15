@@ -1,17 +1,42 @@
 # STATUS
 
-_Last updated: 2026-11-15 (session 2)_
+_Last updated: 2026-11-15 (session 3)_
 
 ## Plan (MVP, student-benefits mode)
 
 | Step | What | State |
 |---|---|---|
 | 1 | Ingestion + RAG with citations (local Chroma, CPU embeddings) | done (approved) |
-| 2 | Agent loop + tools: `search_docs`, `check_eligibility`, `deadline_tracker`, `set_reminder` | **done, awaiting review** |
-| 3 | MCP server (Python MCP SDK) exposing the same tools | not started |
+| 2 | Agent loop + tools: `search_docs`, `check_eligibility`, `deadline_tracker`, `set_reminder` | done (approved) |
+| 3 | MCP server (Python MCP SDK) exposing the same tools | **done, awaiting review** |
 | 4 | Evals: 30+ golden Q&A, retrieval hit rate, faithfulness, eligibility correctness, one command | not started |
 | 5 | Real LLM providers behind the interface, keys via `.env` | interface (with tool calling) + fake only |
 | later | FastAPI app, personal-monitoring mode, nanoGPT | out of MVP scope |
+
+## Step 3: what exists
+
+- Pre-flight (session start): `pytest` 190 passed / 1 slow deselected; `ruff check` and
+  `ruff format --check` clean. Nothing needed fixing.
+- **`jarvis-mcp`** (`mcp_server.py`, official `mcp` SDK 2.3, low-level `Server`, stdio). A thin
+  adapter: listing reads `ToolSpec` (name, description, JSON schema) from `create_tools(...)`;
+  calls go through `agent/executor.py`, the same classify/confirm/validate/run pipeline the
+  agent uses (extracted from the agent loop this session). Blocking work runs in a worker thread.
+- Results: JSON text + identical `structuredContent`, always with `citations`
+  `{n, title, url, source, page}`. Tool annotations: read-only/idempotent for READ tools,
+  `openWorldHint=false` everywhere.
+- Errors: `isError` results with plain messages for unknown tool, invalid arguments, nothing
+  relevant (tools now return `found: false` + `message`), tool exceptions, policy refusals.
+- Safety: blocked tools are neither listed nor callable. `set_reminder` (ask) needs confirmation:
+  `JARVIS_MCP_CONFIRM=elicit` (default) prompts through the client, with form elicitation on
+  handshake-era connections or an `InputRequiredResult` round trip on 2026-07-28+ ones. That
+  round trip uses an HMAC-signed, 5-minute `request_state` bound to the tool + exact arguments, so
+  forged or replayed-with-different-args confirmations are rejected. Args are validated before
+  prompting. `client` trusts the client's approval UI; `deny` never runs it.
+- No fetch tool over MCP (see decisions).
+- Tests: 33 new (in-memory `Client(server)`: listing, each tool, citations incl. PDF page,
+  confirmation accept/decline/cancel/unsupported in both protocol modes, forged state, bad input,
+  unknown tool, tool failure, no relevant chunks; plus a real `jarvis-mcp` stdio subprocess
+  test). Total 223 fast + 1 slow, ruff clean.
 
 ## Step 2: what exists
 
@@ -52,6 +77,15 @@ _Last updated: 2026-11-15 (session 2)_
 
 ## Findings / decisions
 
+- MCP SDK 2.3 negotiates the 2026-07-28 protocol by default, where server-to-client requests have
+  no back-channel (`NoBackChannelError`). Confirmation therefore has to use `InputRequiredResult`
+  there. I prototyped both paths before building on them. Unknown: which protocol Claude Desktop
+  negotiates and whether it supports elicitation. If it doesn't, set `JARVIS_MCP_CONFIRM=client`.
+- Fetch is not exposed over MCP, even behind a flag: it's an outbound network tool, and the step-2
+  policy (EXTERNAL tools unregistrable, `fetch` names blocked) would have to be loosened for it.
+  The CLI keeps the SSRF-hardened `jarvis fetch`. Can be added behind a default-off flag if wanted.
+- Confirmation keys are per-process: a pending confirmation doesn't survive a server restart.
+
 - robots.txt (2026-11-15): vtu.ac.in disallows only `/wp-admin/`; NSP/SSP/AICTE have none. They're
   portals, so download by hand.
 - Deadline tracker bug caught in the demo: a vague "what's coming up?" query was over the 0.8 cosine
@@ -70,11 +104,11 @@ _Last updated: 2026-11-15 (session 2)_
 ## Next session
 
 1. You: real docs into `data/raw/` + `data/profile.json`, then `jarvis ingest` and try `jarvis chat`.
-2. Review step 2; on OK, step 3 (MCP server over the same `create_tools` registry + safety policy).
-3. Step 4's eval set should include eligibility cases with known verdicts and deadline questions.
+2. Try Jarvis in Claude Desktop with the README snippet (I did not touch your Desktop config).
+3. Review step 3; on OK, step 4 (golden set of 30+ Q&A + one-command eval runner). It should include
+   eligibility cases with known verdicts, deadline questions, and "not in the docs" questions.
 
 ## Open questions
 
 - Which LLM provider(s) first in step 5?
-- Should `ask` tools in the MCP server (step 3) rely on the MCP client's confirmation UI, or stay blocked?
 - GitHub remote: still local-only; create a private remote when you want.

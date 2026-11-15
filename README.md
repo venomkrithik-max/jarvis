@@ -64,6 +64,58 @@ Safety: each tool call is classified `safe` (read-only), `ask` (local write, nee
 `block` (unknown tools, anything that sounds like submit/send/pay, delivery-style args). Tools with
 external effects cannot even be registered. Jarvis never submits applications or sends anything.
 
+## MCP server (step 3)
+
+`jarvis-mcp` serves the same four tools over MCP (stdio), using the same code as the agent:
+`search_docs`, `check_eligibility`, `deadline_tracker`, `set_reminder`. Every result includes
+`citations` (`n`, `title`, `url`, `source`, `page`). Bad input, "nothing relevant found" and
+tool failures come back as MCP errors with a plain message.
+
+```bash
+jarvis ingest              # the server reads the same index
+jarvis-mcp                 # speaks MCP on stdin/stdout; logs go to stderr
+pytest tests/test_mcp_server.py -v    # in-memory client tests + a stdio subprocess test
+```
+
+To poke at it by hand you can use the MCP Inspector (needs Node.js):
+`npx @modelcontextprotocol/inspector /ABSOLUTE/PATH/TO/jarvis/.venv/bin/jarvis-mcp`.
+
+**Confirmation for `set_reminder`** (it's the only tool that writes anything, and only to
+`data/reminders.json`). Set `JARVIS_MCP_CONFIRM` in the server's environment:
+
+| value | behaviour |
+|---|---|
+| `elicit` (default) | Jarvis asks you through the MCP client (elicitation) before saving. Clients that can't show such prompts get a clear error instead. |
+| `client` | Rely on the MCP client's own tool-approval prompt. |
+| `deny` | `set_reminder` is never run over MCP. |
+
+No tool can submit applications, pay or send anything. `jarvis fetch` is deliberately **not**
+exposed over MCP; it stays a CLI command.
+
+### Claude Desktop
+
+Add this to `~/Library/Application Support/Claude/claude_desktop_config.json` (merge it into any
+existing `mcpServers`), replace `/ABSOLUTE/PATH/TO/jarvis` with the output of `pwd` in the repo,
+then restart Claude Desktop. Use absolute paths: Desktop does not start the server from the repo
+folder.
+
+```json
+{
+  "mcpServers": {
+    "jarvis": {
+      "command": "/ABSOLUTE/PATH/TO/jarvis/.venv/bin/jarvis-mcp",
+      "env": {
+        "JARVIS_DATA_DIR": "/ABSOLUTE/PATH/TO/jarvis/data",
+        "JARVIS_MCP_CONFIRM": "elicit"
+      }
+    }
+  }
+}
+```
+
+If `set_reminder` reports that the client can't show confirmation prompts, switch
+`JARVIS_MCP_CONFIRM` to `client`. Desktop's own approval prompt then guards the call.
+
 ## Develop
 
 ```bash
@@ -84,7 +136,8 @@ src/jarvis/
   rag/               embeddings (MiniLM ONNX CPU | hash), Chroma store, citations, cited answering
   llm/               provider interface (tool calling) + scriptable FakeProvider
   tools/             create_tools(): search, eligibility, deadlines, reminders
-  agent/             loop (turn cap, live state, citation enforcement) + safety policy
+  agent/             loop (turn cap, live state, citation enforcement), shared executor, safety policy
+  mcp_server.py      MCP adapter over the same tools + `jarvis-mcp` stdio entry point
   cli.py             `jarvis` command
 tests/               pytest suite + synthetic fixtures (not real documents)
 evals/               golden Q&A set + runner (step 4)
