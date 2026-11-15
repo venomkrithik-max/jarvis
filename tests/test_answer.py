@@ -1,5 +1,5 @@
 from jarvis.ingest.pipeline import ingest_dir
-from jarvis.llm.base import Message
+from jarvis.llm.base import LLMResponse, Message
 from jarvis.llm.fake import NOT_FOUND
 from jarvis.rag.answer import SYSTEM_PROMPT, answer_question
 
@@ -11,9 +11,9 @@ class RecordingProvider:
         self.reply = reply
         self.calls: list[tuple[str, list[Message]]] = []
 
-    def complete(self, system, messages):
+    def chat(self, system, messages, tools=None):
         self.calls.append((system, messages))
-        return self.reply
+        return LLMResponse(text=self.reply)
 
 
 def test_answer_cites_the_right_source(raw_dir, store):
@@ -82,6 +82,6 @@ def test_fake_provider_never_quotes_the_question_and_prefers_specific_facts():
         "Annual family income | Below Rs 2,50,000\n\n"
         "Question: What is the income limit for the merit scholarship?"
     )
-    out = FakeProvider().complete("", [Message(role="user", content=prompt)])
+    out = FakeProvider().chat("", [Message(role="user", content=prompt)]).text
     assert "Question" not in out
     assert out.startswith("Annual family income | Below Rs 2,50,000 [1]")

@@ -1,22 +1,51 @@
-"""Provider-agnostic LLM interface. Step 1 only needs plain completion;
-tool calling is added with the agent in step 2. Real providers come in step 5."""
+"""Provider-agnostic LLM interface with tool calling.
+
+Real providers (step 5) translate these types to/from their own wire formats.
+"""
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import Literal, Protocol
+from dataclasses import dataclass, field
+from typing import Any, Literal, Protocol
+
+Role = Literal["user", "assistant", "tool"]
+
+
+@dataclass(frozen=True)
+class ToolSpec:
+    name: str
+    description: str
+    parameters: dict[str, Any]  # JSON Schema (object)
+
+
+@dataclass(frozen=True)
+class ToolCall:
+    id: str
+    name: str
+    arguments: dict[str, Any]
 
 
 @dataclass
 class Message:
-    role: Literal["user", "assistant"]
-    content: str
+    role: Role
+    content: str = ""
+    tool_calls: list[ToolCall] = field(default_factory=list)  # assistant turns
+    tool_call_id: str | None = None  # tool turns
+    name: str | None = None  # tool turns: which tool produced this
+
+
+@dataclass
+class LLMResponse:
+    text: str = ""
+    tool_calls: list[ToolCall] = field(default_factory=list)
 
 
 class LLMProvider(Protocol):
     name: str
 
-    def complete(self, system: str, messages: list[Message]) -> str: ...
+    def chat(
+        self, system: str, messages: list[Message], tools: list[ToolSpec] | None = None
+    ) -> LLMResponse: ...
 
 
 def get_provider(name: str) -> LLMProvider:

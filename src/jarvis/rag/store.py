@@ -66,6 +66,22 @@ class VectorStore:
             if m and "source" in m
         }
 
+    def all_chunks(self) -> list[Hit]:
+        res = self._col.get(include=["documents", "metadatas"])
+        return [
+            Hit(id=i, text=d, metadata=dict(m or {}), distance=0.0)
+            for i, d, m in zip(res["ids"], res["documents"], res["metadatas"], strict=True)
+        ]
+
+    def get_source_chunks(self, source: str) -> list[Hit]:
+        """All chunks of one document, in reading order (page, then chunk)."""
+        res = self._col.get(where={"source": source}, include=["documents", "metadatas"])
+        hits = [
+            Hit(id=i, text=d, metadata=dict(m or {}), distance=0.0)
+            for i, d, m in zip(res["ids"], res["documents"], res["metadatas"], strict=True)
+        ]
+        return sorted(hits, key=lambda h: (h.metadata.get("page", 0), h.metadata.get("chunk", 0)))
+
     def delete_source(self, source: str) -> None:
         self._col.delete(where={"source": source})
 

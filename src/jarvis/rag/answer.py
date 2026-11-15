@@ -6,32 +6,13 @@ import re
 from dataclasses import dataclass, field
 
 from jarvis.llm.base import LLMProvider, Message
-from jarvis.llm.fake import NOT_FOUND
+from jarvis.prompts import NOT_FOUND, RAG_SYSTEM_PROMPT
+from jarvis.rag.citations import Citation
 from jarvis.rag.store import Hit, VectorStore
 
-SYSTEM_PROMPT = f"""You are Jarvis, a careful assistant for engineering students in StateX \
-(VTU-affiliated colleges). Answer ONLY from the numbered sources provided.
-Rules:
-- Cite every factual claim with its source number in square brackets, e.g. [1] or [2][3].
-- Quote dates, deadlines, amounts and eligibility limits exactly as the source states them.
-- If the sources do not answer the question, reply exactly: "{NOT_FOUND}"
-- Never invent URLs, circular numbers, deadlines or amounts.
-- Sources can be outdated; if a source shows an academic year, mention it."""
+__all__ = ["SYSTEM_PROMPT", "Answer", "Citation", "answer_question", "format_context"]
 
-
-@dataclass
-class Citation:
-    n: int
-    title: str
-    source: str
-    url: str = ""
-    page: int | None = None
-    snippet: str = ""
-
-    def label(self) -> str:
-        where = self.url or self.source
-        page = f", p.{self.page}" if self.page else ""
-        return f"[{self.n}] {self.title} ({where}{page})"
+SYSTEM_PROMPT = RAG_SYSTEM_PROMPT
 
 
 @dataclass
@@ -69,21 +50,10 @@ def answer_question(
         return Answer(text=NOT_FOUND)
 
     prompt = f"Sources:\n\n{format_context(hits)}\n\nQuestion: {question}"
-    text = provider.complete(SYSTEM_PROMPT, [Message(role="user", content=prompt)]).strip()
+    text = provider.chat(SYSTEM_PROMPT, [Message(role="user", content=prompt)]).text.strip()
 
     cited_nums = sorted({int(n) for n in re.findall(r"\[(\d+)\]", text)})
-    citations = []
-    for n in cited_nums:
-        if 1 <= n <= len(hits):  # drop hallucinated citation numbers
-            m = hits[n - 1].metadata
-            citations.append(
-                Citation(
-                    n=n,
-                    title=str(m.get("title", "")),
-                    source=str(m.get("source", "")),
-                    url=str(m.get("url", "")),
-                    page=int(m["page"]) if m.get("page") else None,
-                    snippet=hits[n - 1].text[:200],
-                )
-            )
+    citations = [  # drop hallucinated citation numbers
+        Citation.from_hit(n, hits[n - 1]) for n in cited_nums if 1 <= n <= len(hits)
+    ]
     return Answer(text=text, citations=citations, hits=hits)
