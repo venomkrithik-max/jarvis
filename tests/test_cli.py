@@ -102,3 +102,22 @@ def test_llm_check_reports_failure(data_dir, monkeypatch, capsys):
     monkeypatch.setattr("jarvis.llm.get_provider", broken)
     assert cli.main(["llm-check"]) == 1
     assert "401" in capsys.readouterr().out
+
+
+# ---- step 1: modes in chat ------------------------------------------------------------------
+
+
+def test_chat_shows_the_mode_on_every_reply(data_dir, monkeypatch, capsys):
+    _tty(monkeypatch, None)
+    cli.main(["chat", "When is the exam fee due?"])
+    cli.main(["chat", "What is recursion?"])
+    cli.main(["chat", "what are my reminders?"])
+    lines = [ln for ln in capsys.readouterr().out.splitlines() if ln.startswith("[")]
+    assert [ln.split("]")[0] + "]" for ln in lines[:3]] == ["[student]", "[general]", "[personal]"]
+
+
+def test_chat_general_mode_is_labelled_even_with_the_offline_provider(data_dir, capsys):
+    cli.main(["chat", "--mode", "general", "When is the exam fee due?"])
+    out = capsys.readouterr().out
+    assert out.startswith("[general] [General answer, not from your documents]")
+    assert "Sources:" not in out

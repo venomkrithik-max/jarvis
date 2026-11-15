@@ -95,10 +95,13 @@ def _cli_confirm(auto_yes: bool):
     return confirm
 
 
-def cmd_chat(args, settings: Settings) -> int:
-    from jarvis.agent.loop import Agent
+def build_assistant(settings: Settings, confirm):
+    from jarvis.assistant import Assistant
     from jarvis.llm import get_provider
+    from jarvis.personal import PersonalAssistant
+    from jarvis.router import llm_classifier
     from jarvis.tools import create_tools
+    from jarvis.tools.reminders import ReminderStore
 
     clock = SystemClock()
     llm = get_provider(settings.llm_provider)
@@ -107,19 +110,34 @@ def cmd_chat(args, settings: Settings) -> int:
         profile_path=settings.profile_path, reminders_path=settings.reminders_path,
         max_distance=settings.max_distance,
     )  # fmt: skip
-    agent = Agent(llm, tools, clock, settings.profile_path,
-                  max_turns=settings.max_turns, confirm=_cli_confirm(args.yes))  # fmt: skip
-    res = agent.run(args.question)
-    print(res.text)
-    shown = res.citations or (res.sources if res.stop_reason == "unverified" else [])
+    personal = PersonalAssistant(
+        ReminderStore(settings.reminders_path, clock), settings.memory_path, clock
+    )
+    classifier = llm_classifier(llm) if settings.llm_provider != "fake" else None
+    return Assistant(llm, tools, personal, clock, settings.profile_path, confirm=confirm,
+                     classifier=classifier, max_turns=settings.max_turns)  # fmt: skip
+
+
+def print_reply(reply, trace: bool = False) -> None:
+    print(reply.render())
+    shown = reply.citations or (reply.sources if reply.stop_reason == "unverified" else [])
     if shown:
-        print("\nSources:" if res.citations else "\nRetrieved (unverified):")
+        print("\nSources:" if reply.citations else "\nRetrieved (unverified):")
         for c in shown:
             print("  " + c.label())
-    if args.trace:
-        print(f"\nTrace ({res.turns} model calls, stop={res.stop_reason}):")
-        for t in res.trace:
+    if trace:
+        print(f"\nRoute: {reply.route.mode} via {reply.route.stage} ({reply.route.reason}); "
+              f"stop={reply.stop_reason}")  # fmt: skip
+        for t in reply.trace:
             print(f"  -> {t.name}({json.dumps(t.arguments)})  [{t.decision}] {t.outcome}")
+
+
+def cmd_chat(args, settings: Settings) -> int:
+    from jarvis.router import Mode
+
+    assistant = build_assistant(settings, _cli_confirm(args.yes))
+    mode = Mode(args.mode) if args.mode else None
+    print_reply(assistant.ask(args.question, mode=mode), trace=args.trace)
     return 0
 
 
@@ -210,6 +228,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("question")
     p.add_argument("--yes", action="store_true", help="auto-approve tools that need confirmation")
     p.add_argument("--trace", action="store_true", help="show tool calls and safety decisions")
+    p.add_argument("--mode", choices=["student", "general", "personal"],
+                   help="skip the router and use this mode")  # fmt: skip
     p.set_defaults(func=cmd_chat)
 
     p = sub.add_parser("due", help="show reminders that are due/overdue")

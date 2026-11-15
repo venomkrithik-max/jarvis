@@ -46,6 +46,10 @@ class Settings:
     def reminders_path(self) -> Path:
         return self.data_dir / "reminders.json"
 
+    @property
+    def memory_path(self) -> Path:
+        return self.data_dir / "memory.json"
+
     @classmethod
     def from_env(cls) -> Settings:
         load_dotenv()

@@ -18,7 +18,12 @@ from dataclasses import dataclass
 from jarvis.llm.base import LLMResponse, Message, ToolCall, ToolSpec
 from jarvis.prompts import NOT_FOUND, SEARCH_NUDGE, is_nudge
 
-__all__ = ["NOT_FOUND", "FakeProvider", "ScriptExhaustedError", "tool_call"]
+__all__ = ["NOT_FOUND", "OFFLINE_GENERAL", "FakeProvider", "ScriptExhaustedError", "tool_call"]
+
+OFFLINE_GENERAL = (
+    "(Offline test provider: no general knowledge. Set JARVIS_LLM_PROVIDER=gemini and "
+    "GEMINI_API_KEY in .env for real answers.)"
+)
 
 ScriptStep = LLMResponse | Callable[[str, list[Message], list[ToolSpec]], LLMResponse]
 
@@ -117,6 +122,8 @@ class FakeProvider:
         names = {t.name for t in tools}
         if names:
             return self._route(question, names)
+        if "\nQuestion:" not in last.content:  # general-knowledge request
+            return LLMResponse(text=OFFLINE_GENERAL)
         # Plain RAG prompt: "Sources:\n\n[1] ...\n\nQuestion: ..."
         sources, _, q = last.content.rpartition("\nQuestion:")
         blocks = [(int(n), h, b) for n, h, b in _SOURCE_BLOCK.findall(sources)]
