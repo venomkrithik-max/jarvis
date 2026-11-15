@@ -172,6 +172,23 @@ async def test_declined_confirmation_writes_nothing(tools, tmp_path, clock, repl
     assert saved(tmp_path, clock) == []
 
 
+async def test_unanswered_prompt_times_out_and_writes_nothing(tools, tmp_path, clock):
+    """A client that advertises elicitation but never shows the prompt must not hang the call."""
+    import anyio
+
+    async def never_answers(context, params):
+        await anyio.sleep_forever()
+
+    with anyio.fail_after(10):
+        res = await call(
+            build_server(tools, confirm_timeout_s=0.2), "set_reminder", REMINDER,
+            elicitation_callback=never_answers, mode="legacy",
+        )  # fmt: skip
+    text = error_text(res)
+    assert "No answer" in text and "JARVIS_MCP_CONFIRM=client" in text
+    assert saved(tmp_path, clock) == []
+
+
 @pytest.mark.parametrize("mode", ["auto", "legacy"])
 async def test_client_without_prompts_gets_a_clear_error(tools, tmp_path, clock, mode):
     res = await call(build_server(tools), "set_reminder", REMINDER, mode=mode)

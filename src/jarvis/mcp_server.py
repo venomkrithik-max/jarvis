@@ -8,7 +8,8 @@
 - Tools classified "ask" (set_reminder) need confirmation. JARVIS_MCP_CONFIRM selects how:
     elicit (default): ask the user through the MCP client (form elicitation; on 2026-07-28+
                       connections via an InputRequiredResult round trip). Clients that can't
-                      show prompts get a clear error.
+                      show prompts get a clear error; a prompt left unanswered for
+                      confirm_timeout_s (default 120 s) counts as "not confirmed".
     client:           rely on the MCP client's own tool-approval prompt.
     deny:             never run "ask" tools over MCP.
 - No fetch/URL tool is exposed: the step-2 policy forbids outbound tools, and `jarvis fetch`
@@ -117,6 +118,7 @@ def build_server(
     *,
     confirm_mode: str = "elicit",
     tokens: ConfirmationTokens | None = None,
+    confirm_timeout_s: float = 120.0,
 ) -> Server:
     if confirm_mode not in CONFIRM_MODES:
         raise ValueError(f"confirm_mode must be one of {CONFIRM_MODES}, got {confirm_mode!r}")
@@ -172,8 +174,16 @@ def build_server(
             reply = responses[CONFIRM_KEY]
         else:
             try:
-                reply = await ctx.session.elicit_form(
-                    message, CONFIRM_SCHEMA, related_request_id=ctx.request_id
+                # Some clients advertise elicitation but never render it; don't hang forever.
+                with anyio.fail_after(confirm_timeout_s):
+                    reply = await ctx.session.elicit_form(
+                        message, CONFIRM_SCHEMA, related_request_id=ctx.request_id
+                    )
+            except TimeoutError:
+                return (
+                    f"No answer to the confirmation prompt within {confirm_timeout_s:g} s, so "
+                    f"{name} was not run. If your client doesn't show these prompts, set "
+                    "JARVIS_MCP_CONFIRM=client in the server's environment."
                 )
             except Exception as exc:  # client vanished, refused, etc.
                 return f"Could not ask for confirmation: {exc}"
