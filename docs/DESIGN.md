@@ -1,6 +1,6 @@
 # Jarvis design: three modes
 
-_Draft 2026-11-15, awaiting approval. No code written for this yet._
+_Approved 2026-11-15 with changes (folded in below). No code written for this yet._
 
 Jarvis grows from a document copilot into a personal assistant with three modes. The existing
 pieces stay as they are: the agent loop, `create_tools`, the safety classifier, the shared
@@ -12,17 +12,29 @@ local stores.
 `route(question) -> Route(mode, reason)`, decided in two stages:
 
 1. **Deterministic rules first.** These are pure, unit-tested and free.
-   - **Personal:** remind, task, to-do, note, remember, forget, battery, disk, storage,
-     "what's running", "my day". Personal wins when it matches, because these are actions on
-     local data.
+   - **Personal needs action phrasing, not just a keyword.** Examples: "remind me to/on",
+     "add a task", "add to my to-do", "note that", "save a note", "remember that I/my ...",
+     "forget note 3", "show my tasks/notes/reminders", "how's my battery/disk",
+     "what's using my CPU/memory", "my day". A bare keyword does not route to personal mode:
+     "remember how recursion works" and "what is a task scheduler" go to general mode, and
+     "note on the exam fee" goes to student mode. Personal wins when its phrasing matches,
+     because these are actions on local data.
    - **Student:** scholarship, circular, VTU, AICTE, exam, fee, semester, CGPA, eligib*,
      deadline, internship, or any word from the titles in the index.
 2. **LLM classifier for anything left.** It goes through `LLMProvider`, must answer with JSON,
    and is limited to the three labels. If the reply is invalid or the provider fails, the
    question goes to **student** mode (documents first, the safest default).
 
-**Fallback:** if student mode returns `NOT_FOUND`, Jarvis says so and then adds a general
-answer, clearly labelled. It never quietly swaps one for the other. A `--mode` flag
+**Fallback after student-mode `NOT_FOUND`:**
+- **Most questions:** Jarvis says the answer isn't in your documents, then **automatically
+  adds** a labelled general answer.
+- **Deadline, fee, eligibility, amount or date questions** (a pure `is_high_stakes(question)`
+  check): no automatic general answer. Jarvis says it's not in your documents, points you to
+  the official portal (NSP / SSP / VTU / AICTE, chosen by the question), and only *offers* a
+  general answer ("ask again with `--mode general`"). A model's guess at a deadline or amount
+  is worse than no answer.
+
+It never quietly swaps one answer for the other. A `--mode` flag
 (`student|general|personal`) overrides the router.
 
 **The reply always shows the mode used.** The CLI prints `[student]`, `[general]` or
@@ -121,26 +133,40 @@ The golden items gain an `expected_mode` field. New metrics:
 - **"General answers are never presented as cited."** A hard invariant with a threshold of
   100%: every general-mode answer starts with the label, has zero citations and has no `[n]`
   markers. This also covers the fallback after `NOT_FOUND`.
+- **Fallback correctness:** a `NOT_FOUND` on a high-stakes question has no general answer
+  attached and does point to the portal; any other `NOT_FOUND` has a labelled general answer.
+- **Tricky router cases** sit in the golden set, each tagged `router-tricky`, for example:
+  - "remember how recursion works" → general
+  - "remind me what the late fee is" → student (it's a question, not a reminder)
+  - "remind me to pay the exam fee on 2026-11-19" → personal
+  - "note that my CGPA is 7.5" → personal
+  - "what does the circular note about fines" → student
+  - "is my disk space enough for Xcode" → personal
+  - "how do SSDs store data" → general
+  - "thanks!" → general (small talk)
 - **Personal:** sensitive-data refusals and "no save without an explicit request" stay unit
   tests, since they're deterministic code rather than model quality.
 
 Step 4 so far is `evals/golden.jsonl` (13 fixture items, uncommitted, no runner yet). The
 runner, metrics and thresholds would be built mode-aware from the start.
 
-## 7. Proposed order (one OK per step, as before)
+## 7. Order (approved; one OK per step)
 
-1. Finish step 4 (evals runner and report), mode-aware but with student mode only.
-2. Real provider behind `LLMProvider` (needs your choice).
-3. Router, general mode and mode display, plus the router and invariant evals.
+1. Real provider behind `LLMProvider`.
+2. Router, general mode, the fallback rules and mode display.
+3. Evals runner, mode-aware from the start: retrieval, citations, facts, eligibility, not-found,
+   router accuracy, the general-never-cited invariant and fallback correctness.
 4. Personal memory (notes and tasks), the sensitive-data filter and the CLI commands.
-5. Laptop monitoring and `jarvis daily`.
+5. Laptop monitoring (`psutil`) and `jarvis daily`.
+
+## Decisions
+
+- A USN is sensitive and never saved.
+- Personal tools stay off MCP by default.
+- `psutil` is approved.
+- Fallback follows §1.
+- Private GitHub remote, after a secret scan.
 
 ## Open questions
 
-1. **Provider:** which one? Should general mode be allowed to use a local model instead, so that
-   nothing leaves the machine at all?
-2. **Fallback:** after student mode says `NOT_FOUND`, should Jarvis automatically add the
-   labelled general answer, or only offer it?
-3. **USN:** should a VTU USN count as sensitive, so it's never saved? Proposed: yes.
-4. **MCP:** keep personal tools off MCP by default? Proposed: yes.
-5. **Dependency:** is adding `psutil` OK? It's under 1 MB and needs no GPU or network.
+1. **Provider:** not chosen yet (left blank in the approval).
