@@ -116,7 +116,7 @@ avoid that (see open questions).
 
 ## 5. Provider
 
-- **Provider: not chosen yet.** Your message left this as `[PROVIDER]`.
+- **Provider: Google Gemini** (chosen 2026-11-15), REST via httpx in `llm/gemini.py`.
 - It goes in `llm/<name>.py` behind `LLMProvider`, registered in `get_provider()`, and maps our
   `ToolSpec` and `ToolCall` types to the provider's tool-calling format.
 - It gets timeouts, a single retry on transient errors, and errors returned as plain messages.
@@ -169,4 +169,4 @@ runner, metrics and thresholds would be built mode-aware from the start.
 
 ## Open questions
 
-1. **Provider:** not chosen yet (left blank in the approval).
+1. None right now. (Provider: Gemini, chosen 2026-11-15.)

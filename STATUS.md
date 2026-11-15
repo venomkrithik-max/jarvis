@@ -1,6 +1,6 @@
 # STATUS
 
-_Last updated: 2026-11-15 (session 5: new direction approved)_
+_Last updated: 2026-11-15 (session 5: step A, Gemini provider)_
 
 ## Plan (MVP, student-benefits mode)
 
@@ -15,7 +15,7 @@ assistant with student, general and personal modes. Order:
 
 | Next | What | State |
 |---|---|---|
-| A | Real LLM provider behind `LLMProvider`, keys via `.env` | **blocked: provider not chosen** |
+| A | Real LLM provider behind `LLMProvider`, keys via `.env` | **done (Gemini), awaiting OK; not yet run against the real API** |
 | B | Router (personal needs action phrasing), general mode, fallback rules, mode shown | not started |
 | C | Evals runner, mode-aware (incl. router accuracy, general-never-cited, fallback) | golden seed only: `evals/golden.jsonl`, 13 fixture items, uncommitted |
 | D | Personal memory (notes and tasks), sensitive-data filter (incl. USN), CLI commands | not started |
@@ -163,9 +163,36 @@ Each fix started with a failing test. Now 254 fast tests pass plus 1 slow; ruff 
   - The remote tree has 63 files and no `data/`, env or index files.
   - Commit author is the local `krithik@Krithiks-MacBook-Air.local` (left as is).
 
+## Step A: Gemini provider
+
+- `llm/gemini.py` calls the REST `generateContent` endpoint through httpx (no SDK, no new
+  dependency).
+  - Tool specs become `functionDeclarations`, with the schema trimmed to Gemini's keys.
+  - Replies are parsed into text and tool calls; thought parts are hidden.
+  - Raw reply parts are kept in `LLMResponse.raw` / `Message.raw` and replayed verbatim, because
+    Gemini 3+ returns 400 when thought signatures are missing.
+  - Parallel results are grouped into one turn, and native call ids are echoed back.
+- Key: `GEMINI_API_KEY` from env/.env only. It goes in the `x-goog-api-key` header, never in a
+  URL, repr or error. Model: `JARVIS_GEMINI_MODEL`, default `gemini-3.5-flash`. Doc snapshots
+  disagree on the newest Flash version (3.5–3.8), so it's a setting.
+- Errors: one retry on 429/5xx/network. Otherwise a `ProviderError` with a plain message
+  (401/403 means check the key, 404 means set the model; also blocked prompts and empty
+  candidates). The CLI prints one line and exits 1. `jarvis-mcp` logs the unwrapped reason.
+- `jarvis llm-check`: a text call plus a tool-call probe, no tools executed.
+- Tests: 21 offline (httpx.MockTransport), including an agent run end to end on mocked Gemini,
+  plus 4 CLI tests and 1 MCP test. One `live` test is deselected by default (`pytest -m live`).
+  Total: 280 fast tests pass, plus 1 slow and 1 live; ruff is clean.
+- **Not verified against the real API yet** (no key on this machine). The first `jarvis llm-check`
+  with your key is the real test of the wire format.
+- Privacy: with `gemini`, the system prompt (date and whitelisted profile fields), the question
+  and the retrieved passages go to Google. README says so and points to Google's terms for
+  free-tier data use.
+
 ## Next session
 
-1. You: choose the LLM provider (step A).
+1. You: put `GEMINI_API_KEY` in `.env`, set `JARVIS_LLM_PROVIDER=gemini`, and run
+   `jarvis llm-check` and `pytest -m live`. Then review step A; on OK, step B (router and
+   general mode).
 2. You: real docs into `data/raw/` + `data/profile.json`, then `jarvis ingest`. These are needed
    for the real-file eval items.
 3. Try Jarvis in Claude Desktop with the README snippet (I did not touch your Desktop config).

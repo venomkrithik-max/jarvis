@@ -64,6 +64,39 @@ Safety: each tool call is classified `safe` (read-only), `ask` (local write, nee
 `block` (unknown tools, anything that sounds like submit/send/pay, delivery-style args). Tools with
 external effects cannot even be registered. Jarvis never submits applications or sends anything.
 
+## LLM provider: Gemini
+
+The default provider is `fake`, an offline heuristic used for tests and CI. To use Google Gemini:
+
+```bash
+cp .env.example .env           # .env is gitignored; never commit it
+# in .env:
+#   JARVIS_LLM_PROVIDER=gemini
+#   GEMINI_API_KEY=<your key from aistudio.google.com>
+#   JARVIS_GEMINI_MODEL=gemini-3.5-flash   # optional; model names change, override freely
+jarvis llm-check               # two tiny calls: text reply + one tool call (runs no tools)
+jarvis chat "When is the exam fee due?" --trace
+```
+
+How it works:
+- The adapter calls the Gemini REST API directly (`llm/gemini.py`, httpx, no SDK).
+- The key is read only from `.env` or the environment. It travels in a request header, never
+  the URL, and never appears in logs, reprs or error messages.
+- Tool schemas are trimmed to what Gemini accepts. Jarvis still validates every argument
+  against the full schema itself.
+- The model's raw reply parts are sent back unchanged on the next call. This keeps Gemini's
+  "thought signatures" intact; newer models reject tool-calling turns without them.
+- Transient errors (429/5xx/network) get one retry. Anything else becomes one plain message,
+  such as a bad key, an unknown model name or a blocked prompt.
+
+What leaves your machine: the system prompt goes to Google. It includes today's date and the
+whitelisted profile fields (semester, CGPA, income, domicile, category...). Your question and
+the retrieved document passages go too. Tools still never send anything anywhere. Check
+Google's current Gemini API terms for how prompts are used on the free tier compared with a
+paid project.
+
+Live test (uses quota, skipped without a key): `pytest -m live`.
+
 ## MCP server (step 3)
 
 `jarvis-mcp` serves the same four tools over MCP (stdio), using the same code as the agent:
@@ -121,6 +154,7 @@ If `set_reminder` reports that the client can't show confirmation prompts, switc
 ```bash
 pytest                     # fast suite (offline hash embedder)
 pytest -m slow             # real MiniLM ONNX model on CPU (~80 MB download on first run)
+pytest -m live             # real Gemini API (needs GEMINI_API_KEY; uses quota)
 ruff check . && ruff format --check .
 ```
 
@@ -134,7 +168,7 @@ src/jarvis/
   prompts.py         system prompts + canned replies
   ingest/            loaders (html/pdf/txt), chunker, manifest, pipeline, SSRF-safe fetch
   rag/               embeddings (MiniLM ONNX CPU | hash), Chroma store, citations, cited answering
-  llm/               provider interface (tool calling) + scriptable FakeProvider
+  llm/               provider interface (tool calling), Gemini (REST), scriptable FakeProvider
   tools/             create_tools(): search, eligibility, deadlines, reminders
   agent/             loop (turn cap, live state, citation enforcement), shared executor, safety policy
   mcp_server.py      MCP adapter over the same tools + `jarvis-mcp` stdio entry point
