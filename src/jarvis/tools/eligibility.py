@@ -3,14 +3,16 @@
 Rules come from an LLM extractor whose output is validated (known field, valid operator, and the
 quoted text must really occur in the cited chunk), plus a regex extractor that fills any fields
 the LLM missed. Verdicts are conservative: no rules or any unknown criterion gives "unknown",
-never "eligible".
+never "eligible". If a document states different rules for the same field (e.g. a separate income
+limit per category) and the profile passes one but fails another, that field is "unknown" too.
 """
 
 from __future__ import annotations
 
 import json
 import re
-from dataclasses import dataclass
+from collections import defaultdict
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -51,17 +53,44 @@ class Reason:
     status: str  # pass | fail | unknown
     detail: str
     hit_index: int
+    conflict: bool = False  # another rule for the same field disagrees
 
 
 # ---- regex extraction -----------------------------------------------------------------------
 
 STATES = [
-    "andhra pradesh", "arunachal pradesh", "assam", "bihar", "chhattisgarh", "goa", "gujarat",
-    "haryana", "himachal pradesh", "jharkhand", "karnataka", "kerala", "madhya pradesh",
-    "maharashtra", "manipur", "meghalaya", "mizoram", "nagaland", "odisha", "punjab",
-    "rajasthan", "sikkim", "tamil nadu", "telangana", "tripura", "uttar pradesh", "uttarakhand",
-    "west bengal", "delhi", "jammu and kashmir", "puducherry", "india",
-]  # fmt: skip
+    "andhra pradesh",
+    "arunachal pradesh",
+    "assam",
+    "bihar",
+    "chhattisgarh",
+    "goa",
+    "gujarat",
+    "haryana",
+    "himachal pradesh",
+    "jharkhand",
+    "karnataka",
+    "kerala",
+    "madhya pradesh",
+    "maharashtra",
+    "manipur",
+    "meghalaya",
+    "mizoram",
+    "nagaland",
+    "odisha",
+    "punjab",
+    "rajasthan",
+    "sikkim",
+    "tamil nadu",
+    "telangana",
+    "tripura",
+    "uttar pradesh",
+    "uttarakhand",
+    "west bengal",
+    "delhi",
+    "jammu and kashmir",
+    "puducherry",
+]  # fmt: skip  (no "india": "resident of India" is nationality, not a state rule)
 _ORDINALS = {"first": 1, "1st": 1, "second": 2, "2nd": 2, "third": 3, "3rd": 3,
              "fourth": 4, "4th": 4, "final": 4}  # fmt: skip
 _ORD = r"(?:first|second|third|fourth|final|1st|2nd|3rd|4th)"
@@ -165,6 +194,8 @@ def llm_extract_rules(llm: LLMProvider, hits: list[Hit]) -> list[Rule]:
                 continue
             if not quote.strip() or _norm(quote) not in _norm(hits[src - 1].text):
                 continue  # unverifiable quote: likely hallucinated
+            if field == "domicile_state" and _norm(str(raw["value"])) not in STATES:
+                continue  # e.g. "India": not a state, would wrongly fail every profile
             rules.append(Rule(field, op, _coerce(field, op, raw["value"]), quote, src - 1))
         except (KeyError, TypeError, ValueError):
             continue
@@ -185,9 +216,19 @@ def extract_rules(hits: list[Hit], llm: LLMProvider | None = None) -> list[Rule]
 # ---- evaluation (pure) ----------------------------------------------------------------------
 
 
+def _inr(amount: float) -> str:
+    """Indian digit grouping: 250000 -> 2,50,000."""
+    digits = str(int(round(amount)))
+    head, tail = digits[:-3], digits[-3:]
+    groups = []
+    while len(head) > 2:
+        head, groups = head[:-2], [head[-2:], *groups]
+    return ",".join([g for g in [head, *groups] if g] + [tail])
+
+
 def _fmt(field: str, value: Any) -> str:
     if field == "annual_family_income" and isinstance(value, int | float):
-        return f"Rs {value:,.0f}"
+        return f"Rs {_inr(value)}"
     if isinstance(value, tuple):
         return " or ".join(map(str, value))
     return str(value)
@@ -216,11 +257,39 @@ def _check(rule: Rule, profile: dict[str, Any]) -> tuple[str, str]:
     return ("pass" if ok else "fail"), detail
 
 
+def _requirement(r: Reason | Rule) -> str:
+    return f"{r.field} {r.op} {_fmt(r.field, r.value)}"
+
+
+def _mark_conflicts(reasons: list[Reason], profile: dict[str, Any]) -> list[Reason]:
+    """Same field, different rules, and the profile passes some but fails others: we can't tell
+    which rule applies (often a per-category limit), so each becomes "unknown" and names all."""
+    by_field: dict[str, list[int]] = defaultdict(list)
+    for i, r in enumerate(reasons):
+        by_field[r.field].append(i)
+    out = list(reasons)
+    for field, idxs in by_field.items():
+        group = [reasons[i] for i in idxs]
+        statuses = {r.status for r in group}
+        if len({(r.op, r.value) for r in group}) < 2 or not {"pass", "fail"} <= statuses:
+            continue
+        stated = "; ".join(_requirement(r) for r in group)
+        yours = _fmt(field, profile[field])
+        detail = (
+            f"the document gives conflicting rules for {field} ({stated}), possibly for "
+            f"different categories; yours is {yours}, so check which rule applies to you"
+        )
+        for i in idxs:
+            out[i] = replace(reasons[i], status="unknown", detail=detail, conflict=True)
+    return out
+
+
 def evaluate(profile: dict[str, Any], rules: list[Rule]) -> tuple[str, list[Reason]]:
     full = with_derived(profile)
     reasons = [
         Reason(r.field, r.op, r.value, *_check(r, full), hit_index=r.hit_index) for r in rules
     ]
+    reasons = _mark_conflicts(reasons, full)
     statuses = {r.status for r in reasons}
     if "fail" in statuses:
         return "not_eligible", reasons
@@ -299,8 +368,15 @@ def make_eligibility_tool(
             n = ctx.ledger.cite(hits[r.hit_index])
             value = list(r.value) if isinstance(r.value, tuple) else r.value
             out_reasons.append({"field": r.field, "op": r.op, "value": value,
-                                "status": r.status, "detail": r.detail, "cite": n})  # fmt: skip
-            parts.append(f"{r.field}: {r.status.upper()} ({r.detail}) [{n}]")
+                                "status": r.status, "detail": r.detail, "cite": n,
+                                "conflict": r.conflict})  # fmt: skip
+            if r.conflict:
+                parts.append(f"{_requirement(r)}: CONFLICTING RULE [{n}]")
+            else:
+                parts.append(f"{r.field}: {r.status.upper()} ({r.detail}) [{n}]")
+        if conflicted := sorted({r.field for r in reasons if r.conflict}):
+            details = {r.field: r.detail for r in reasons if r.conflict}
+            parts.extend(f"{f}: UNKNOWN ({details[f]})" for f in conflicted)
         if not reasons:
             parts.append("no machine-readable criteria were found in the document")
         summary = f"{_VERDICT_TEXT[verdict]} for {title} [{doc_n}]. " + "; ".join(parts) + "."

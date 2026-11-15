@@ -200,3 +200,94 @@ def test_tool_without_profile(make_tools, clock, tmp_path):
     out, _ = run_tool(registry, "check_eligibility", scheme="Example Merit Scholarship")
     assert out["verdict"] == "unknown"
     assert "profile.json" in out["summary"]
+
+
+# ---- review fix 3: conflicting rules for one field -----------------------------------------
+
+TWO_LIMITS = [
+    Rule("annual_family_income", "<", 250000, "General: income below Rs 2,50,000", 0),
+    Rule("annual_family_income", "<=", 800000, "SC/ST: income up to Rs 8 lakh", 1),
+]
+
+
+def test_conflicting_rules_with_mixed_outcomes_are_unknown_and_both_shown():
+    verdict, reasons = evaluate({**PROFILE, "annual_family_income": 500000}, TWO_LIMITS)
+    assert verdict == "unknown"
+    assert [(r.value, r.status, r.conflict) for r in reasons] == [
+        (250000, "unknown", True),
+        (800000, "unknown", True),
+    ]
+    for r in reasons:
+        assert "Rs 2,50,000" in r.detail and "Rs 8,00,000" in r.detail
+
+
+def test_conflicting_rules_that_agree_keep_their_outcome():
+    # passes every stated limit, so whichever applies is met
+    assert evaluate(PROFILE, TWO_LIMITS)[0] == "meets_listed_criteria"
+    # fails every stated limit, so whichever applies is failed
+    assert evaluate({**PROFILE, "annual_family_income": 900000}, TWO_LIMITS)[0] == "not_eligible"
+
+
+def test_conflict_does_not_hide_a_real_failure_elsewhere():
+    rules = [*TWO_LIMITS, Rule("cgpa", ">=", 9.0, "q", 0)]
+    verdict, _ = evaluate({**PROFILE, "annual_family_income": 500000}, rules)
+    assert verdict == "not_eligible"
+
+
+def test_regex_keeps_both_category_limits():
+    text = (
+        "Annual family income for General merit students must be below Rs 2,50,000. "
+        "For SC/ST students the annual family income should not exceed Rs 8 lakh."
+    )
+    got = triples(regex_extract_rules([hit(text)]))
+    assert {("annual_family_income", "<", 250000), ("annual_family_income", "<=", 800000)} <= got
+
+
+def test_tool_reports_conflict_in_summary(make_tools, clock, raw_dir, store, profile_path):
+    from jarvis.ingest.pipeline import ingest_dir
+
+    (raw_dir / "category_limits.txt").write_text(
+        "SYNTHETIC TEST FIXTURE: Example Category Scholarship\n"
+        "Annual family income for General merit students must be below Rs 1,00,000. "
+        "For SC/ST students the annual family income should not exceed Rs 8 lakh.\n"
+    )
+    ingest_dir(raw_dir, store)
+    out, _ = run_tool(make_tools(clock), "check_eligibility", scheme="x",
+                      source="category_limits.txt")  # fmt: skip
+    assert out["verdict"] == "unknown"
+    income = [r for r in out["reasons"] if r["field"] == "annual_family_income"]
+    assert len(income) == 2 and all(r["conflict"] for r in income)
+    assert "conflicting" in out["summary"].lower()
+
+
+# ---- review fix 4: "India" is not a state ---------------------------------------------------
+
+
+def test_resident_of_india_is_not_a_domicile_state_rule():
+    text = "Applicant must be a resident of India. Annual family income below Rs 2,50,000."
+    rules = regex_extract_rules([hit(text)])
+    assert "domicile_state" not in {r.field for r in rules}
+    assert evaluate(PROFILE, rules)[0] == "meets_listed_criteria"  # StateX profile
+
+
+def test_state_after_india_is_still_found():
+    text = "Applicants must be residents of India and domiciled in StateX."
+    assert ("domicile_state", "==", "StateX") in triples(regex_extract_rules([hit(text)]))
+
+
+def test_llm_domicile_india_is_dropped():
+    hits = [hit("Applicant must be a resident of India.")]
+    reply = {"rules": [{"field": "domicile_state", "op": "==", "value": "India",
+                        "quote": "resident of India", "source": 1}]}  # fmt: skip
+    llm = FakeProvider(script=[LLMResponse(text=json.dumps(reply))])
+    assert llm_extract_rules(llm, hits) == []
+
+
+@pytest.mark.parametrize(
+    ("amount", "text"),
+    [(999, "999"), (1000, "1,000"), (250000, "2,50,000"), (10000000, "1,00,00,000")],
+)
+def test_indian_rupee_grouping(amount, text):
+    from jarvis.tools.eligibility import _inr
+
+    assert _inr(amount) == text
