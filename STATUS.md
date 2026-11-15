@@ -1,50 +1,80 @@
 # STATUS
 
-_Last updated: 2026-11-15 (session 1)_
+_Last updated: 2026-11-15 (session 2)_
 
 ## Plan (MVP, student-benefits mode)
 
 | Step | What | State |
 |---|---|---|
-| 1 | Ingestion + RAG with citations (local Chroma, CPU embeddings) | **done, awaiting review** |
-| 2 | Agent loop: `search_docs`, `check_eligibility` (profile.json), `deadline_tracker`, `set_reminder` | not started |
+| 1 | Ingestion + RAG with citations (local Chroma, CPU embeddings) | done (approved) |
+| 2 | Agent loop + tools: `search_docs`, `check_eligibility`, `deadline_tracker`, `set_reminder` | **done, awaiting review** |
 | 3 | MCP server (Python MCP SDK) exposing the same tools | not started |
 | 4 | Evals: 30+ golden Q&A, retrieval hit rate, faithfulness, eligibility correctness, one command | not started |
-| 5 | Real LLM providers behind the interface, keys via `.env` | interface + fake only |
+| 5 | Real LLM providers behind the interface, keys via `.env` | interface (with tool calling) + fake only |
 | later | FastAPI app, personal-monitoring mode, nanoGPT | out of MVP scope |
 
-## Step 1: what exists
+## Step 2: what exists
 
-- `jarvis ingest`: walks `data/raw/`, loads HTML (strips nav/scripts, flattens tables to `a | b`),
-  PDF (per page, keeps page numbers), TXT/MD; paragraph-aware chunks (800 chars / 120 overlap);
-  embeds with all-MiniLM-L6-v2 **ONNX on CPUExecutionProvider** (no torch, no MPS); upserts to
-  Chroma at `data/chroma/` (cosine). Incremental by content hash; deleted files pruned; a bad file
-  doesn't abort the run. Collection records its embedder and refuses a mismatched one.
-- `data/raw/manifest.json` (optional): url/title/doc_type/published per file. Used in citations.
-- `jarvis ask`: top-k retrieval, distance cutoff (`JARVIS_MAX_DISTANCE`, default 0.8), numbered-source
-  prompt with strict citation rules, returns answer + citations (title, URL, page). Citation numbers
-  that don't match a retrieved source are dropped. No relevant chunks means "couldn't find", with no LLM call.
-- `jarvis fetch URL`: robots.txt check, 3 s per-host delay, 20 MB cap, PDF/HTML/TXT only, writes manifest.
-- `llm/`: `LLMProvider` protocol + `FakeProvider` (deterministic extractive, cites sources).
-- Tests: 31 fast (offline hash embedder, synthetic fixtures) + 1 slow (real ONNX model). ruff clean.
+- **LLM interface** (`llm/base.py`): `chat(system, messages, tools) -> LLMResponse(text, tool_calls)`,
+  with `ToolSpec` (JSON Schema), `ToolCall`, and `tool` role messages. `FakeProvider` has a scripted
+  mode (list of responses or callables, records every call) and an offline heuristic mode that
+  routes to tools and answers extractively with citations.
+- **Agent** (`agent/loop.py`): hard cap of `JARVIS_MAX_TURNS` model calls (default 8). The live-state
+  block (date/time IST from an injectable `Clock` + profile) is rebuilt in the system prompt before
+  *every* call and never accumulates in history. One `SourceLedger` per run gives every retrieved
+  chunk a stable `[n]` across tool calls. Final-answer check: cited numbers must exist in the ledger;
+  if sources were retrieved (or `[n]` markers appear with nothing retrieved) and no valid citation
+  is present, nudge once, then return `COULDNT_VERIFY` plus the retrieved sources. The exact
+  `NOT_FOUND` reply is accepted without citations. Bad args and tool exceptions go back to the model
+  as errors.
+- **Tools** (`tools/`, built by `create_tools(store, clock, llm, ...)`):
+  - `search_docs`: top-k with distance cutoff and an optional `doc_type` filter.
+  - `check_eligibility`: picks the best-matching document, extracts rules (LLM extractor whose output
+    is validated: known field, valid op, quote must occur verbatim in the cited chunk; regex
+    extractor fills gaps), evaluates the profile with a pure function. Verdict is
+    `meets_listed_criteria` / `not_eligible` / `unknown` (never "eligible" with no rules or missing
+    profile data), with per-criterion reasons and citations.
+  - `deadline_tracker`: date parsing (`20 Nov 2026`, `November 20, 2026`, `20/11/2026` dd/mm), only in
+    deadline-ish sentences; days left from the clock; no query scans everything, a topic query
+    respects the cutoff.
+  - `set_reminder`: atomic JSON store `data/reminders.json`; `jarvis due` (`--all`, `--within`, `--done`).
+- **Safety** (`agent/safety.py`): pure `classify(name, effect, args)` returns safe/ask/block. Read-only
+  tools are safe, local writes ask (CLI y/N, `--yes`, denied when non-interactive), and these are
+  blocked: unknown tools, EXTERNAL effect, names with submit/apply/send/pay/... tokens, and
+  delivery-style args (email, phone, webhook, url...). `ToolRegistry` refuses EXTERNAL tools outright.
+- **Profile** (`profile.py`): `data/profile.json`, whitelisted + type/range-checked fields only
+  (name, IDs and other fields are dropped before they can reach a prompt). `year` is derived from semester.
+- **SSRF-hardened `jarvis fetch`**: http(s) only; localhost/.local names refused; IP literals and
+  *all* DNS answers must be global (IPv4-mapped/6to4 unwrapped; catches `2130706433`, `0x7f.1`);
+  the same check runs on every redirect hop and on robots.txt; the peer IP is re-checked after
+  connecting (DNS rebinding); env proxies ignored; streamed 20 MB cap.
+- Tests: 190 fast + 1 slow, ruff clean. Written before the implementation and run red first.
 
 ## Findings / decisions
 
-- robots.txt (checked 2026-11-15): vtu.ac.in disallows only `/wp-admin/`. scholarships.gov.in,
-  ssp.postmatric.karnataka.gov.in and aicte.gov.in have no robots.txt. That isn't permission;
-  they are login/portal sites, so download by hand.
-- Python: Homebrew 3.11.15 already installed; project venv in `.venv/` (nothing installed system-wide).
-- Embedding model cache: `~/.cache/chroma/onnx_models/` (177 MB on disk incl. archive).
-- FakeProvider is word-overlap based: retrieval is right, but paraphrased questions
-  ("how much money" vs "Rs 20,000") get weak extractive answers. Expected; real LLM fixes this.
+- robots.txt (2026-11-15): vtu.ac.in disallows only `/wp-admin/`; NSP/SSP/AICTE have none. They're
+  portals, so download by hand.
+- Deadline tracker bug caught in the demo: a vague "what's coming up?" query was over the 0.8 cosine
+  cutoff for every chunk. Fixed by scanning all chunks when no topic is given; regression test added.
+- Peer-IP check verified against a real local server: it works in the response-hook position (the
+  socket is closed after the body is read, so it must run there) and fails closed if unreadable.
+- Residual SSRF risk: with rebinding, the GET request is sent before the peer check rejects it.
+  Body is never read or saved. Acceptable for a personal tool. Pinning the IP in a custom
+  transport would close it fully.
+- Regex rule extraction is a heuristic baseline (e.g. any "third year" sentence becomes a year
+  rule). The validated LLM extractor is the main path once a real provider exists.
+- Privacy note for step 5: the profile (whitelisted fields) is sent to the LLM provider in the
+  system prompt.
+- Python 3.11.15 (Homebrew) in `.venv/`; all CPU (ONNX CPUExecutionProvider), no MPS.
 
 ## Next session
 
-1. You: drop 10-20 real VTU circulars / scholarship pages into `data/raw/` (+ manifest), run `jarvis ingest`.
-2. Review step 1; on OK, start step 2 (agent + tools), with the tool-calling shape added to `LLMProvider`.
-3. Tune `JARVIS_MAX_DISTANCE` once step 4's eval set exists.
+1. You: real docs into `data/raw/` + `data/profile.json`, then `jarvis ingest` and try `jarvis chat`.
+2. Review step 2; on OK, step 3 (MCP server over the same `create_tools` registry + safety policy).
+3. Step 4's eval set should include eligibility cases with known verdicts and deadline questions.
 
 ## Open questions
 
 - Which LLM provider(s) first in step 5?
-- GitHub remote: repo is local-only so far; create a private remote when you want (`gh repo create --private`).
+- Should `ask` tools in the MCP server (step 3) rely on the MCP client's confirmation UI, or stay blocked?
+- GitHub remote: still local-only; create a private remote when you want.
