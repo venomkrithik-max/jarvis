@@ -165,3 +165,76 @@ def test_tasks_command(data_dir, capsys):
     assert cli.main(["tasks", "--done", task.id]) == 0
     cli.main(["tasks"])
     assert "No open tasks" in capsys.readouterr().out
+
+
+# ---- step 3: interactive chat and daily -----------------------------------------------------
+
+
+def _session(monkeypatch, lines):
+    """Feed lines to input(); records prompts. EOF after the last line."""
+    prompts: list[str] = []
+    feed = iter(lines)
+    monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: True, raising=False)
+
+    def fake_input(prompt=""):
+        prompts.append(prompt)
+        try:
+            return next(feed)
+        except StopIteration:
+            raise EOFError from None
+
+    monkeypatch.setattr("builtins.input", fake_input)
+    return prompts
+
+
+def test_interactive_chat_loops_until_quit(data_dir, monkeypatch, capsys):
+    prompts = _session(monkeypatch, [
+        "When is the exam fee due?", "", "add a task: finish the DBMS record", "y",
+        "what are my tasks", "quit", "never reached",
+    ])  # fmt: skip
+    assert cli.main(["chat"]) == 0
+    out = capsys.readouterr().out
+    assert "[student]" in out and "[personal] Task added" in out
+    assert "finish the DBMS record" in out.split("[personal] Your tasks:")[1]
+    assert prompts.count("you> ") == 5 and any(p.startswith("Allow add_task") for p in prompts)
+
+
+def test_interactive_chat_ends_on_eof_and_exit(data_dir, monkeypatch, capsys):
+    _session(monkeypatch, ["hello"])
+    assert cli.main(["chat"]) == 0
+    _session(monkeypatch, ["exit"])
+    assert cli.main(["chat"]) == 0
+
+
+def test_slash_general_reasks_the_last_question_in_general_mode(data_dir, monkeypatch, capsys):
+    _session(monkeypatch, ["When is the last date for the AICTE Pragati scholarship?",
+                           "/general", "quit"])  # fmt: skip
+    cli.main(["chat"])
+    out = capsys.readouterr().out
+    assert "[general] [General answer, not from your documents]" in out
+
+
+def test_provider_error_in_the_loop_does_not_end_the_session(data_dir, monkeypatch, capsys):
+    from jarvis.assistant import Assistant
+    from jarvis.llm.base import ProviderError
+
+    calls = []
+
+    def flaky(self, question, mode=None):
+        calls.append(question)
+        raise ProviderError("Gemini error 503: overloaded")
+
+    monkeypatch.setattr(Assistant, "ask", flaky)
+    _session(monkeypatch, ["What is recursion?", "What is a monad?", "quit"])
+    assert cli.main(["chat"]) == 0
+    assert len(calls) == 2 and "overloaded" in capsys.readouterr().out
+
+
+def test_daily_command(data_dir, capsys):
+    from jarvis.clock import SystemClock
+    from jarvis.memory import MemoryStore
+
+    MemoryStore(data_dir / "memory.json", SystemClock()).add("task", "buy notebooks")
+    assert cli.main(["daily"]) == 0
+    out = capsys.readouterr().out
+    assert "1 open task without a date" in out and "buy notebooks" in out

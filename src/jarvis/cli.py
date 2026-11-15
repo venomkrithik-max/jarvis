@@ -1,4 +1,5 @@
-"""Command line: `jarvis ingest | ask | fetch | chat | due | stats | llm-check`."""
+"""Command line: `jarvis chat | daily | tasks | memory | due | ingest | ask | fetch | stats |
+llm-check`."""
 
 from __future__ import annotations
 
@@ -132,12 +133,63 @@ def print_reply(reply, trace: bool = False) -> None:
             print(f"  -> {t.name}({json.dumps(t.arguments)})  [{t.decision}] {t.outcome}")
 
 
+CHAT_HELP = """Type a question. Commands:
+  /general          ask your previous question again as a general answer
+  /general <text>   ask <text> as a general answer (not from your documents)
+  /help             this help
+  quit              leave (also: exit, q, Ctrl-D)"""
+QUIT_WORDS = {"quit", "exit", "q", "bye jarvis"}
+
+
+def chat_loop(assistant, trace: bool = False) -> int:
+    from jarvis.router import Mode
+
+    print("Jarvis: ask me anything. Type /help for commands, quit to leave.")
+    last = ""
+    while True:
+        try:
+            line = input("you> ").strip()
+        except (EOFError, KeyboardInterrupt):
+            print()
+            return 0
+        if not line:
+            continue
+        if line.lower() in QUIT_WORDS:
+            return 0
+        if line == "/help":
+            print(CHAT_HELP)
+            continue
+        mode = None
+        if line == "/general" or line.startswith("/general "):
+            line, mode = (line[len("/general") :].strip() or last), Mode.GENERAL
+            if not line:
+                print("Nothing to re-ask yet.")
+                continue
+        try:
+            print_reply(assistant.ask(line, mode=mode), trace=trace)
+        except ProviderError as exc:  # keep the session alive
+            print(f"LLM provider error: {exc}")
+        last = line
+        print()
+
+
 def cmd_chat(args, settings: Settings) -> int:
     from jarvis.router import Mode
 
     assistant = build_assistant(settings, _cli_confirm(args.yes))
+    if not args.question:
+        return chat_loop(assistant, trace=args.trace)
     mode = Mode(args.mode) if args.mode else None
     print_reply(assistant.ask(args.question, mode=mode), trace=args.trace)
+    return 0
+
+
+def cmd_daily(args, settings: Settings) -> int:
+    from jarvis.daily import daily_summary
+    from jarvis.tools.reminders import ReminderStore
+
+    clock = SystemClock()
+    print(daily_summary(_memory(settings), ReminderStore(settings.reminders_path, clock), clock))
     return 0
 
 
@@ -287,8 +339,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--title", default="")
     p.set_defaults(func=cmd_fetch)
 
-    p = sub.add_parser("chat", help="ask the agent (uses tools: search, eligibility, deadlines...)")
-    p.add_argument("question")
+    p = sub.add_parser("chat", help="talk to Jarvis (interactive without a question)")
+    p.add_argument("question", nargs="?", help="ask once and exit; omit for an interactive chat")
     p.add_argument("--yes", action="store_true", help="auto-approve tools that need confirmation")
     p.add_argument("--trace", action="store_true", help="show tool calls and safety decisions")
     p.add_argument("--mode", choices=["student", "general", "personal"],
@@ -308,6 +360,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--all", action="store_true", help="include completed tasks")
     p.add_argument("--yes", action="store_true", help="don't ask before clear")
     p.set_defaults(func=cmd_memory)
+
+    p = sub.add_parser("daily", help="today's tasks, due reminders and a one-line summary")
+    p.set_defaults(func=cmd_daily)
 
     p = sub.add_parser("tasks", help="show open tasks")
     p.add_argument("--all", action="store_true", help="include completed tasks")
