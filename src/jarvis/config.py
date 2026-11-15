@@ -9,6 +9,13 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 
+def _choice(name: str, allowed: tuple[str, ...], default: str) -> str:
+    value = os.environ.get(name, default).strip().lower()
+    if value not in allowed:
+        raise ValueError(f"{name} must be one of {', '.join(allowed)}; got {value!r}")
+    return value
+
+
 @dataclass(frozen=True)
 class Settings:
     data_dir: Path
@@ -19,6 +26,7 @@ class Settings:
     chunk_overlap: int
     max_distance: float
     max_turns: int
+    mcp_confirm: str
 
     @property
     def raw_dir(self) -> Path:
@@ -49,4 +57,5 @@ class Settings:
             chunk_overlap=int(env("JARVIS_CHUNK_OVERLAP", "120")),
             max_distance=float(env("JARVIS_MAX_DISTANCE", "0.8")),
             max_turns=int(env("JARVIS_MAX_TURNS", "8")),
+            mcp_confirm=_choice("JARVIS_MCP_CONFIRM", ("elicit", "client", "deny"), "elicit"),
         )

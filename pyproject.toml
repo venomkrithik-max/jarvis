@@ -13,6 +13,8 @@ dependencies = [
     "pypdf>=5",
     "httpx>=0.27",
     "python-dotenv>=1.0",
+    "mcp>=2.3,<3",
+    "anyio>=4",
 ]
 
 [project.optional-dependencies]
@@ -20,6 +22,7 @@ dev = ["pytest>=8", "ruff>=0.6"]
 
 [project.scripts]
 jarvis = "jarvis.cli:main"
+jarvis-mcp = "jarvis.mcp_server:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
