@@ -5,14 +5,12 @@ from __future__ import annotations
 import json
 import logging
 import re
-from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
 
-from jarvis.agent.safety import Decision, Verdict, classify
+from jarvis.agent.executor import Confirm, ToolTrace, deny_all, execute_tool_call
 from jarvis.clock import Clock
-from jarvis.llm.base import LLMProvider, Message, ToolCall
+from jarvis.llm.base import LLMProvider, Message
 from jarvis.profile import ProfileError, load_profile, with_derived
 from jarvis.prompts import (
     AGENT_SYSTEM_PROMPT,
@@ -22,25 +20,13 @@ from jarvis.prompts import (
     STEP_LIMIT,
 )
 from jarvis.rag.citations import Citation, SourceLedger
-from jarvis.tools.base import ToolArgumentError, ToolContext, ToolRegistry, validate_args
+from jarvis.tools.base import ToolContext, ToolRegistry
 
 log = logging.getLogger(__name__)
 
-Confirm = Callable[[ToolCall, Verdict], bool]
+__all__ = ["Agent", "AgentResult", "Confirm", "ToolTrace", "deny_all", "live_state"]
+
 _CITE = re.compile(r"\[(\d+)\]")
-
-
-def deny_all(call: ToolCall, verdict: Verdict) -> bool:
-    return False
-
-
-@dataclass
-class ToolTrace:
-    name: str
-    arguments: dict[str, Any]
-    decision: str
-    outcome: str  # ok | error | blocked | denied
-    result: dict[str, Any]
 
 
 @dataclass
@@ -103,7 +89,7 @@ class Agent:
             if resp.tool_calls:
                 messages.append(Message("assistant", resp.text, tool_calls=list(resp.tool_calls)))
                 for call in resp.tool_calls:
-                    result, t = self._execute(call, ctx)
+                    result, t = execute_tool_call(self.tools, call, ctx, self.confirm)
                     trace.append(t)
                     messages.append(Message(
                         "tool", json.dumps(result, ensure_ascii=False, default=str),
@@ -125,24 +111,3 @@ class Agent:
             return AgentResult(COULDNT_VERIFY, [], ledger.all(), trace, turn, "unverified")
 
         return AgentResult(STEP_LIMIT, [], ledger.all(), trace, self.max_turns, "max_turns")
-
-    def _execute(self, call: ToolCall, ctx: ToolContext) -> tuple[dict, ToolTrace]:
-        tool = self.tools.get(call.name)
-        verdict = classify(call.name, tool.effect if tool else None, call.arguments)
-
-        def done(outcome: str, result: dict) -> tuple[dict, ToolTrace]:
-            return result, ToolTrace(call.name, call.arguments, verdict.decision, outcome, result)
-
-        if verdict.decision is Decision.BLOCK:
-            return done("blocked", {"blocked": True, "reason": verdict.reason})
-        if verdict.decision is Decision.ASK and not self.confirm(call, verdict):
-            return done("denied", {"denied": True, "reason": "The student did not approve this."})
-        try:
-            args = validate_args(tool.spec.parameters, call.arguments)
-        except ToolArgumentError as exc:
-            return done("error", {"error": f"invalid arguments: {exc}"})
-        try:
-            return done("ok", tool.fn(args, ctx))
-        except Exception as exc:  # contain tool failures; the model sees the error
-            log.warning("tool %s failed: %s", call.name, exc)
-            return done("error", {"error": f"{type(exc).__name__}: {exc}"})

@@ -68,15 +68,18 @@ def _when(days: int) -> str:
 def make_deadline_tool(store: VectorStore, clock: Clock, max_distance: float | None) -> Tool:
     spec = ToolSpec(
         name="deadline_tracker",
-        description="List deadlines (last dates, fee dates, closing dates) found in the indexed "
-        "documents, with days left relative to today. Omit `query` to scan every document; "
-        "pass a topic (e.g. 'exam fee') to focus on relevant documents only.",
+        description="List deadlines (last dates, fee payment dates, closing dates) found in "
+        "the indexed documents, with days left relative to today (IST). Omit `query` to scan "
+        "every document; pass a topic (e.g. 'exam fee') to focus on relevant documents only.",
         parameters={
             "type": "object",
             "properties": {
-                "query": {"type": "string", "maxLength": 300},
-                "within_days": {"type": "integer", "minimum": 1, "maximum": 365, "default": 90},
-                "include_past": {"type": "boolean", "default": False},
+                "query": {"type": "string", "maxLength": 300,
+                          "description": "Optional topic to focus on, e.g. 'exam fee'."},
+                "within_days": {"type": "integer", "minimum": 1, "maximum": 365, "default": 90,
+                                "description": "Only deadlines up to this many days ahead."},
+                "include_past": {"type": "boolean", "default": False,
+                                 "description": "Also list deadlines that already passed."},
             },
             "additionalProperties": False,
         },
@@ -88,6 +91,14 @@ def make_deadline_tool(store: VectorStore, clock: Clock, max_distance: float | N
             hits = store.query(args["query"], k=20)
             if max_distance is not None:
                 hits = [h for h in hits if h.distance <= max_distance]
+            if not hits:
+                return {
+                    "today": today.isoformat(),
+                    "deadlines": [],
+                    "found": False,
+                    "message": f"No documents relevant to {args['query']!r}. Omit the query "
+                    "to scan all documents.",
+                }
         else:
             # "What's coming up?" is semantically far from any one document, so a relevance
             # cutoff would drop everything. Scan all chunks instead (cheap at this corpus size).

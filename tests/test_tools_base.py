@@ -71,3 +71,35 @@ def test_create_tools_exposes_exactly_the_four_tools(tools):
     }
     assert [s.name for s in tools.specs()] == [t.name for t in tools]
     assert tools.get("nope") is None
+
+
+def test_every_parameter_is_described_for_mcp_clients(tools):
+    for tool in tools:
+        assert len(tool.spec.description) > 40, tool.name
+        for prop, schema in tool.spec.parameters["properties"].items():
+            assert schema.get("description"), f"{tool.name}.{prop} has no description"
+
+
+def test_nothing_relevant_is_flagged_not_silently_empty(
+    indexed_store, clock, profile_path, tmp_path
+):
+    from jarvis.tools import create_tools
+    from tests.helpers import run_tool
+
+    strict = create_tools(
+        indexed_store,
+        clock,
+        None,
+        profile_path=profile_path,
+        reminders_path=tmp_path / "r.json",
+        max_distance=0.5,
+    )
+    query = "quantum chromodynamics lattice gauge"
+    out, ctx = run_tool(strict, "search_docs", query=query)
+    assert out["found"] is False and query in out["message"] and len(ctx.ledger) == 0
+    out, _ = run_tool(strict, "check_eligibility", scheme=query)
+    assert out["found"] is False and out["verdict"] == "unknown"
+    out, _ = run_tool(strict, "deadline_tracker", query=query)
+    assert out["found"] is False and "No documents" in out["message"]
+    out, _ = run_tool(strict, "check_eligibility", scheme="x", source="nope.pdf")
+    assert out["found"] is False

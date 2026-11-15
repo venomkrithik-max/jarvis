@@ -12,14 +12,31 @@ DOC_TYPES = ["circular", "scholarship", "opportunity", "other"]
 def make_search_tool(store: VectorStore, max_distance: float | None) -> Tool:
     spec = ToolSpec(
         name="search_docs",
-        description="Search indexed VTU circulars, scholarship pages and opportunities. "
-        "Returns numbered passages; cite them as [n].",
+        description="Search the locally indexed VTU circulars, scholarship pages and "
+        "opportunity notices. Returns the most relevant passages, each numbered [n] with its "
+        "title, URL and page, so answers can cite them.",
         parameters={
             "type": "object",
             "properties": {
-                "query": {"type": "string", "minLength": 2, "maxLength": 500},
-                "k": {"type": "integer", "minimum": 1, "maximum": 10, "default": 5},
-                "doc_type": {"type": "string", "enum": DOC_TYPES},
+                "query": {
+                    "type": "string",
+                    "minLength": 2,
+                    "maxLength": 500,
+                    "description": "What to look for, in natural language "
+                    "(e.g. 'exam fee last date', 'merit scholarship income limit').",
+                },
+                "k": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 10,
+                    "default": 5,
+                    "description": "Maximum number of passages to return (1-10).",
+                },
+                "doc_type": {
+                    "type": "string",
+                    "enum": DOC_TYPES,
+                    "description": "Optional filter: only search this kind of document.",
+                },
             },
             "required": ["query"],
             "additionalProperties": False,
@@ -41,6 +58,13 @@ def make_search_tool(store: VectorStore, max_distance: float | None) -> Tool:
             }
             for h in hits
         ]
-        return {"results": results} if results else {"results": [], "note": "no relevant documents"}
+        if not results:
+            return {
+                "results": [],
+                "found": False,
+                "message": f"No relevant documents found for {args['query']!r}. Try other "
+                "keywords, or add documents to data/raw/ and run `jarvis ingest`.",
+            }
+        return {"results": results}
 
     return Tool(spec, Effect.READ, run)

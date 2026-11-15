@@ -244,15 +244,19 @@ def make_eligibility_tool(
 ) -> Tool:
     spec = ToolSpec(
         name="check_eligibility",
-        description="Check the student's profile against the eligibility criteria stated in a "
-        "scheme's document. Returns a verdict, per-criterion reasons and citations.",
+        description="Check the student's profile (data/profile.json: semester, CGPA, family "
+        "income, domicile...) against the eligibility criteria stated in one scheme's document. "
+        "Returns a verdict (meets_listed_criteria / not_eligible / unknown), a reason per "
+        "criterion, and citations. Only criteria found in the document are checked.",
         parameters={
             "type": "object",
             "properties": {
                 "scheme": {"type": "string", "minLength": 1, "maxLength": 300,
-                           "description": "Scheme/opportunity name or description"},
+                           "description": "Scheme or opportunity name, e.g. 'Example Merit "
+                           "Scholarship'. The best-matching indexed document is used."},
                 "source": {"type": "string", "maxLength": 300,
-                           "description": "Optional exact document path from a search result"},
+                           "description": "Optional exact document path (a citation's "
+                           "'source'), to pin the check to one document."},
             },
             "required": ["scheme"],
             "additionalProperties": False,
@@ -261,6 +265,9 @@ def make_eligibility_tool(
 
     def unknown(summary: str) -> dict:
         return {"verdict": "unknown", "reasons": [], "summary": summary, "note": NOTE}
+
+    def not_found(message: str) -> dict:
+        return {**unknown(message), "found": False, "message": message}
 
     def run(args: dict, ctx: ToolContext) -> dict:
         try:
@@ -277,11 +284,11 @@ def make_eligibility_tool(
             if max_distance is not None:
                 top = [h for h in top if h.distance <= max_distance]
             if not top:
-                return unknown(f"No indexed document matches {args['scheme']!r}.")
+                return not_found(f"No indexed document matches {args['scheme']!r}.")
             source = str(top[0].metadata["source"])
         hits = store.get_source_chunks(source)
         if not hits:
-            return unknown(f"No indexed document at {source!r}.")
+            return not_found(f"No indexed document at {source!r}.")
 
         verdict, reasons = evaluate(profile, extract_rules(hits, llm))
         doc_n = ctx.ledger.cite(hits[0])
