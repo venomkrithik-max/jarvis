@@ -244,3 +244,23 @@ def test_snooze_by_id(make_assistant, tmp_path, clock):
     r = store.add("call home", "2026-11-15T18:00")
     reply = a.ask(f"snooze {r.id} until tomorrow")
     assert "Mon 16 Nov 18:00" in reply.text
+
+
+# ---- step 6: duplicate notes ----------------------------------------------------------------
+
+
+def test_exact_duplicate_note_is_not_saved_again_and_not_asked(make_assistant, tmp_path):
+    asked = []
+    a, _ = make_assistant(confirm=lambda call, verdict: asked.append(call.name) or True)
+    a.ask("note that the lab exam is in room 204")
+    r = a.ask("note that The lab exam is in room 204.")
+    assert "already noted" in r.text.lower() and asked == ["save_note"]
+    assert len(mem_entries(tmp_path)) == 1
+
+
+def test_near_duplicate_note_updates_the_existing_one(make_assistant, tmp_path):
+    a, _ = make_assistant()
+    a.ask("note that meeting with Asha moved to Friday")
+    r = a.ask("note that meeting with Asha is moved to Friday")
+    [entry] = mem_entries(tmp_path)
+    assert "updated" in r.text.lower() and entry["text"] == "meeting with Asha is moved to Friday"

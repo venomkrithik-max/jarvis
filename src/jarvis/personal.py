@@ -88,7 +88,9 @@ class PersonalAssistant:
             text = _NOTE_PREFIX.sub("", question, count=1).strip()
             if not text:
                 return PersonalReply("What should I note?")
-            done = "Noted (id {id}): {text}. Stored only on this computer."
+            if (dup := self.memory.find_duplicate("note", text, exact=True)) is not None:
+                return PersonalReply(f"Already noted (id {dup.id}): {dup.text}.")
+            done = "{status} (id {id}): {text}. Stored only on this computer."
             return self._write("save_note", {"text": text}, confirm, done)
         if intent == "add task":
             return self._add_task(question, confirm)
@@ -167,10 +169,13 @@ class PersonalAssistant:
         text, due = parse_when(raw, self.clock.now())
         if not text:
             return PersonalReply("What's the task?")
+        dup = self.memory.find_duplicate("task", text, exact=True)
+        if dup is not None and (due is None or dup.due == due.isoformat(timespec="minutes")):
+            return PersonalReply(f"That's already on your list (id {dup.id}): {dup.text}.")
         args = {"text": text, **({"due": due.isoformat(timespec="minutes")} if due else {})}
         when = f", due {due:%a %d %b %H:%M}" if due else ""
         return self._write("add_task", args, confirm,
-                           "Task added (id {id}): {text}" + when + ".")  # fmt: skip
+                           "{status} (id {id}): {text}" + when + ".")  # fmt: skip
 
     def _search(self, question: str) -> PersonalReply:
         hits = self.memory.search(question)

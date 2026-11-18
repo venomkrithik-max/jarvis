@@ -14,9 +14,9 @@ Jarvis is a personal assistant and second brain over your own files. Design:
 | 3 | `jarvis watch`: macOS notification when a reminder is due; morning summary on first chat of the day | **done** |
 | 4 | Repeating reminders and snooze | **done** |
 | 5 | Session-only chat history for follow-ups (never saved, no personal data) | **done** |
-| 6 | Merge duplicate notes; voice speaks only prose | **next** |
+| 6 | Merge duplicate notes; voice speaks only prose | **done** |
 | 7 | `nanogpt/`: CPU tokenizer, dataset prep, small GPT, train with checkpoint/resume, sample, smoke run, tests | **done** |
-| 8 | `LocalProvider` (`JARVIS_LLM_PROVIDER=local`): local open model for general answers, labelled `[Local model]`; fake-server tests only until Veritas finishes; in the evals beside Gemini | runtime: llama.cpp, CPU only; eval runner built here |
+| 8 | `LocalProvider` (`JARVIS_LLM_PROVIDER=local`): local open model for general answers, labelled `[Local model]`; fake-server tests only until Veritas finishes; in the evals beside Gemini | **next**; runtime: llama.cpp, CPU only; eval runner built here |
 
 ## What exists now
 
@@ -46,7 +46,7 @@ Jarvis is a personal assistant and second brain over your own files. Design:
   Keychain only.
 - **Reminders that go off:** `jarvis watch` (macOS notifications), plus a morning summary
   on the first chat of the day. Repeating reminders and snooze.
-- **Tests:** 534 fast tests pass (plus 1 slow, 1 live), and ruff is clean. nanogpt has 43
+- **Tests:** 556 fast tests pass (plus 1 slow, 1 live), and ruff is clean. nanogpt has 43
   of its own.
 
 ## Session 7 (2026-11-18)
@@ -132,6 +132,20 @@ Kept: RAG, citations, the agent loop, safety, MCP, memory and voice.
   "it/that") keeps the previous mode. Personal and docs rules still win.
 - A test runs a real chat session and checks no file under the data dir contains the
   conversation.
+
+### Step 6: duplicate notes, prose-only speech
+
+- `near_duplicate()`: equal after normalising (case, punctuation, articles), or >= 80% word
+  overlap, with the same numbers and the same negation.
+  - Saving an exact repeat does nothing and asks nothing ("Already noted").
+  - A near-duplicate updates the existing note or open task (newest wording, same id). Notes
+    and tasks never merge with each other.
+- `jarvis memory dedupe` previews duplicate groups already in the file and merges on y/N
+  (oldest id, newest wording).
+- Voice `speakable()` drops list lines ("N items are on screen"), URLs, code blocks ("The
+  code is on screen"), long inline code, tables and heading marks. Link text is kept.
+- Checked for real through the CLI: exact repeat skipped, rewording merged, negation kept
+  separate.
 
 ## Known limits
 

@@ -173,3 +173,43 @@ def test_vocabulary_hint_is_a_setting_with_a_neutral_default(monkeypatch):
     assert Settings.from_env().voice_vocab == DEFAULT_VOCAB == "Jarvis."
     monkeypatch.setenv("JARVIS_VOICE_VOCAB", "Jarvis, Veritas, nanoGPT.")
     assert Settings.from_env().voice_vocab == "Jarvis, Veritas, nanoGPT."
+
+
+# ---- step 6: speak only prose ---------------------------------------------------------------
+
+
+def test_lists_are_not_read_out():
+    text = (
+        "[personal] Your tasks:\n- finish the DBMS record (id 1)\n- buy notebooks (id 2)\n3. third"
+    )
+    assert speakable(text) == "Your tasks: 3 items are on screen."
+    assert speakable("Here it is:\n* one") == "Here it is: 1 item is on screen."
+
+
+def test_urls_and_link_targets_are_dropped():
+    out = speakable("See [the paper](https://arxiv.org/abs/1706.03762) or www.example.org/x now.")
+    assert out == "See the paper or now."
+    assert "http" not in speakable("Source: https://example.org/a?b=c [1].")
+
+
+def test_code_is_skipped():
+    out = speakable("Run this:\n```python\nprint('hi')\nfor i in range(3): pass\n```\nThen relax.")
+    assert out == "Run this: The code is on screen. Then relax."
+    assert speakable("Use `jarvis due` daily.") == "Use jarvis due daily."
+    long_code = "Call `ReminderStore(settings.reminders_path, SystemClock()).list()` here."
+    assert speakable(long_code) == "Call here."
+
+
+def test_tables_and_heading_marks_are_skipped():
+    out = speakable("## Summary\nPlain words here.\n| a | b |\n|---|---|\n| 1 | 2 |")
+    assert out == "Summary Plain words here."
+
+
+def test_nothing_speakable_left():
+    assert speakable("- only\n- a\n- list") == "3 items are on screen."
+    assert speakable("```\ncode only\n```") == "The code is on screen."
+
+
+def test_plain_prose_is_unchanged():
+    s = "The warmup is 2000 steps. The learning rate peaks at 3e-4."
+    assert speakable(s) == s

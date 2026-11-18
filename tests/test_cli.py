@@ -436,3 +436,28 @@ def test_snooze_command(data_dir, capsys):
     assert store.list()[0].due_at > SystemClock().now() + timedelta(minutes=25)
     assert cli.main(["snooze", "10m"]) == 1  # nothing fired recently
     assert "nothing to snooze" in capsys.readouterr().out.lower()
+
+
+def test_memory_dedupe_previews_and_needs_confirmation(data_dir, monkeypatch, capsys):
+    import json as _json
+
+    path = data_dir / "memory.json"
+    entries = [
+        {"id": "aaa111", "kind": "note", "text": "lab exam is in room 204",
+         "created": "2026-11-15T10:00:00+05:30"},
+        {"id": "bbb222", "kind": "note", "text": "The lab exam is in room 204.",
+         "created": "2026-11-15T11:00:00+05:30"},
+        {"id": "ccc333", "kind": "note", "text": "bus pass renews in December",
+         "created": "2026-11-15T12:00:00+05:30"},
+    ]  # fmt: skip
+    path.write_text(_json.dumps({"entries": entries}))
+    _tty(monkeypatch, None)
+    assert cli.main(["memory", "dedupe"]) == 1  # no terminal, no --yes: refuses
+    out = capsys.readouterr().out
+    assert "keep aaa111" in out and "merge bbb222" in out and "ccc333" not in out
+    assert len(_json.loads(path.read_text())["entries"]) == 3
+    assert cli.main(["memory", "dedupe", "--yes"]) == 0
+    assert "Merged 1" in capsys.readouterr().out
+    assert [e["id"] for e in _json.loads(path.read_text())["entries"]] == ["aaa111", "ccc333"]
+    assert cli.main(["memory", "dedupe"]) == 0
+    assert "No duplicates" in capsys.readouterr().out

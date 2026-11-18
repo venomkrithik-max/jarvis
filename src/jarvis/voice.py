@@ -70,12 +70,48 @@ def is_yes(text: str) -> bool:
     return bool(words) and words[0] == "yes" and "no" not in words
 
 
+_FENCE = re.compile(r"```.*?(?:```|\Z)", re.S)
+_LINK = re.compile(r"\[([^\]]+)\]\([^)]*\)")
+_URL = re.compile(r"(?:https?://|www\.)\S+", re.I)
+_INLINE_CODE = re.compile(r"`([^`\n]*)`")
+_LIST_ITEM = re.compile(r"^\s*(?:[-*•+]|\d+[.)])\s+")
+_CODE_MARK = "\x00CODE\x00"
+MAX_INLINE_CODE = 30
+
+
 def speakable(text: str) -> str:
-    """What `say` should read: no mode tag, no [n] markers, the general label in words."""
+    """What `say` reads: prose only. The screen still shows everything.
+
+    Dropped: the mode tag, [n] markers, list lines (replaced by "N items are on screen"),
+    URLs, code blocks ("The code is on screen"), long inline code, table rows and heading
+    marks. A Markdown link reads as its text; short inline code reads without backticks.
+    """
     text = re.sub(r"^\[(?:docs|general|personal)(?: -> general)?\]\s*", "", text.strip())
     text = text.replace(GENERAL_LABEL, "General answer, not from your documents.")
+    text = _FENCE.sub(f"\n{_CODE_MARK}\n", text)
+    text = _LINK.sub(r"\1", text)
+    text = _URL.sub("", text)
+    text = _INLINE_CODE.sub(lambda m: m[1] if len(m[1]) <= MAX_INLINE_CODE else "", text)
+    lines, items = [], 0
+    for line in text.splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("|"):
+            continue
+        if _LIST_ITEM.match(line):
+            items += 1
+            continue
+        if stripped == _CODE_MARK:
+            lines.append("The code is on screen.")
+            continue
+        lines.append(re.sub(r"^(?:#{1,6}|>)\s*", "", stripped))
+    if items:
+        lines.append(f"{items} items are on screen." if items > 1 else "1 item is on screen.")
+    text = " ".join(lines)
     text = re.sub(r"\s*\[\d+\]", "", text)
-    text = re.sub(r"\s+", " ", text).strip()
+    text = re.sub(r"\s+", " ", text)
+    text = re.sub(r"\s+([.,;:!?])", r"\1", text).strip()
+    if not text:
+        return "It's on screen."
     if len(text) > MAX_SPOKEN_CHARS:
         cut = text[:MAX_SPOKEN_CHARS]
         end = max(cut.rfind(". "), cut.rfind("? "), cut.rfind("! "))

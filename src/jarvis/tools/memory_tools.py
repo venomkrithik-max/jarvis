@@ -12,15 +12,18 @@ _TEXT = {"type": "string", "minLength": 1, "maxLength": 500}
 
 def make_memory_tools(store: MemoryStore) -> list[Tool]:
     def save_note(args: dict, ctx: ToolContext) -> dict:
-        e = store.add("note", args["text"])
-        return {"ok": True, "id": e.id, "text": e.text}
+        e, merged = store.save("note", args["text"])
+        status = "Updated your existing note" if merged else "Noted"
+        return {"ok": True, "id": e.id, "text": e.text, "merged": merged, "status": status}
 
     def add_task(args: dict, ctx: ToolContext) -> dict:
         from datetime import datetime
 
         due = datetime.fromisoformat(args["due"]) if args.get("due") else None
-        e = store.add("task", args["text"], due=due)
-        return {"ok": True, "id": e.id, "text": e.text, "due": e.due}
+        e, merged = store.save("task", args["text"], due=due)
+        status = "Updated your existing task" if merged else "Task added"
+        return {"ok": True, "id": e.id, "text": e.text, "due": e.due, "merged": merged,
+                "status": status}  # fmt: skip
 
     def complete_task(args: dict, ctx: ToolContext) -> dict:
         if not store.complete(args["id"]):

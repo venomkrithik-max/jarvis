@@ -442,6 +442,25 @@ def cmd_memory(args, settings: Settings) -> int:
             done = "  [done]" if e.done else ""
             print(f"{e.id}  {e.kind:<4}  {e.text}{due}{done}")
         return 0
+    if args.action == "dedupe":
+        plan = store.plan_dedupe()
+        if not plan:
+            print("No duplicates found.")
+            return 0
+        for keep, dups in plan:
+            print(f"keep {keep.id} {keep.kind}: {keep.text}")
+            for d in dups:
+                print(f"  merge {d.id}: {d.text}")
+        n = sum(len(dups) for _, dups in plan)
+        answer = _yes_no(f"Merge {n} duplicate(s)? [y/N] ", args.yes)
+        if answer is None:
+            print("Not merged: rerun with --yes to confirm without a terminal.")
+            return 1
+        if not answer:
+            print("Nothing changed.")
+            return 0
+        print(f"Merged {store.dedupe()} duplicate(s).")
+        return 0
     if args.action == "delete":
         if not args.id:
             print("Usage: jarvis memory delete <id>")
@@ -534,8 +553,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--id", help="which reminder (default: the one that went off last)")
     p.set_defaults(func=cmd_snooze)
 
-    p = sub.add_parser("memory", help="list/delete/clear saved notes and tasks (local only)")
-    p.add_argument("action", choices=["list", "delete", "clear"])
+    p = sub.add_parser("memory", help="list/delete/clear/dedupe saved notes and tasks (local only)")
+    p.add_argument("action", choices=["list", "delete", "clear", "dedupe"])
     p.add_argument("id", nargs="?", help="entry id (for delete)")
     p.add_argument("--kind", choices=["note", "task"])
     p.add_argument("--all", action="store_true", help="include completed tasks")

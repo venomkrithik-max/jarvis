@@ -111,7 +111,10 @@ The reply always shows its mode. `--trace` shows the router stage and reason.
    - `Assistant.history`: the last 6 docs/general turns, at most 6,000 characters.
    - Personal turns and sensitive turns are skipped, and markers are stripped.
    - General calls see general turns only. `/new` clears the history.
-6. **Merge duplicate notes; voice speaks only prose:** lists, URLs and code are skipped.
+6. ~~**Merge duplicate notes; voice speaks only prose:** lists, URLs and code are skipped.~~
+   Done.
+   - Merging: `near_duplicate()` in `memory.py` and `jarvis memory dedupe`.
+   - Voice: `speakable()` in `voice.py`.
 7. ~~**`nanogpt/`:** CPU-only tokenizer, dataset prep, a small GPT (10-30M params), a training
    loop with checkpoint/resume, `sample.py`, a smoke run and tests.~~ Done: `nanogpt/tinygpt`,
    in its own venv. No `NanoGPTProvider` yet.

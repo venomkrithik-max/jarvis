@@ -114,6 +114,7 @@ jarvis snooze 10m          # or: 1 hour, until 6pm, tonight, tomorrow; --id ID f
 jarvis daily               # today's tasks, due reminders, one-line summary (local, no LLM)
 jarvis tasks               # open tasks (--done ID, --all)
 jarvis memory list         # notes and tasks (--kind note|task); memory delete ID; memory clear
+jarvis memory dedupe       # merge duplicate notes/tasks already saved (shows them, asks y/N)
 ```
 
 ### Notifications and the morning summary
@@ -141,6 +142,11 @@ jarvis watch               # macOS notification when a reminder is due; Ctrl-C t
   Snoozing a repeating reminder moves only that occurrence, and snooze never moves a reminder
   that hasn't gone off to an earlier time. In chat it asks y/N like any other save.
 - Notes and tasks live in `data/memory.json`, and are saved only when you ask.
+- **Duplicates are merged.**
+  - Saving the same note again does nothing ("Already noted").
+  - The same note in slightly different words updates the existing one to the newest wording,
+    keeping its id.
+  - Different numbers ("room 204" vs "room 206") or an added "not" keep them separate.
 - Jarvis refuses to save Aadhaar, PAN or USN numbers, card or bank account numbers, IFSC,
   passwords, PINs, OTPs, CVVs, API keys or other long digit runs, and says why.
 - Personal mode never calls the LLM, and personal tools are not exposed over MCP.
@@ -154,7 +160,8 @@ jarvis voice                   # Enter = start recording, Enter = stop; say or t
 ```
 
 - Speech-to-text runs on the CPU (`device="cpu"`, int8). The GPU is never used.
-- Replies are printed and spoken with macOS `say`.
+- Replies are printed and spoken with macOS `say`. Only the prose is spoken: lists ("3 items
+  are on screen"), URLs, code and tables are left for the screen.
 - Saves are confirmed by voice: "yes" confirms, anything else counts as no.
 - Audio stays in memory and is never saved or sent. Only the transcript can reach Gemini, and
   only in docs or general mode.
