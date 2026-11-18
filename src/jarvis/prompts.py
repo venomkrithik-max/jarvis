@@ -49,6 +49,7 @@ INVALID_CITATION_NOTE = (
     "they were attached to are unverified."
 )
 GENERAL_LABEL = "[General answer, not from your documents]"
+LOCAL_LABEL = "[Local model]"  # general answers from the on-device model (never leave the Mac)
 NOT_FROM_DOCS_LABEL = GENERAL_LABEL  # one label for every answer not backed by the documents
 GENERAL_SYSTEM_PROMPT = """You are Jarvis, a helpful general assistant. Answer from general \
 knowledge, clearly and concisely.

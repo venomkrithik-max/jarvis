@@ -16,7 +16,7 @@ Jarvis is a personal assistant and second brain over your own files. Design:
 | 5 | Session-only chat history for follow-ups (never saved, no personal data) | **done** |
 | 6 | Merge duplicate notes; voice speaks only prose | **done** |
 | 7 | `nanogpt/`: CPU tokenizer, dataset prep, small GPT, train with checkpoint/resume, sample, smoke run, tests | **done** |
-| 8 | `LocalProvider` (`JARVIS_LLM_PROVIDER=local`): local open model for general answers, labelled `[Local model]`; fake-server tests only until Veritas finishes; in the evals beside Gemini | **next**; runtime: llama.cpp, CPU only; eval runner built here |
+| 8 | `LocalProvider` (`JARVIS_LLM_PROVIDER=local`): local open model for general answers, labelled `[Local model]`; fake-server tests only until Veritas finishes; in the evals beside Gemini | **done** (fake-server tested; no model yet) |
 
 ## What exists now
 
@@ -46,7 +46,7 @@ Jarvis is a personal assistant and second brain over your own files. Design:
   Keychain only.
 - **Reminders that go off:** `jarvis watch` (macOS notifications), plus a morning summary
   on the first chat of the day. Repeating reminders and snooze.
-- **Tests:** 556 fast tests pass (plus 1 slow, 1 live), and ruff is clean. nanogpt has 43
+- **Tests:** 590 fast tests pass (plus 1 slow, 1 live), and ruff is clean. nanogpt has 43
   of its own.
 
 ## Session 7 (2026-11-18)
@@ -147,6 +147,22 @@ Kept: RAG, citations, the agent loop, safety, MCP, memory and voice.
 - Checked for real through the CLI: exact repeat skipped, rewording merged, negation kept
   separate.
 
+### Step 8: local model provider and evals
+
+- `LocalProvider`: llama.cpp `llama-server`, OpenAI-compatible `/v1/chat/completions` over
+  httpx.
+  - Loopback URLs only, and proxies are ignored. One retry on 5xx and network errors.
+  - Clear errors, including "start `llama-server ... -ngl 0`".
+  - Text only: tools are refused.
+- `JARVIS_GENERAL_PROVIDER=local`: general answers from the local model, labelled
+  `[Local model]`. Docs and personal never reach it, and it gets general history only.
+- `jarvis eval`: 12 general questions (`evals/general.jsonl`) to each provider through the
+  same `general_reply()` path as chat. It scores whole-word hits, the general-mode invariant
+  and latency, prints a side-by-side table and writes a JSON report.
+- Checked for real: with no server running, the eval shows `ERR` per question,
+  `llm-check` explains how to start the server CPU-only, and a LAN URL is refused.
+- No model downloaded, nothing installed, no GPU used.
+
 ## Known limits
 
 - The offline fake provider has no general knowledge, and without a classifier only explicit
@@ -154,8 +170,9 @@ Kept: RAG, citations, the agent loop, safety, MCP, memory and voice.
 - The test fixtures are synthetic student-style documents (a circular, a scholarship page, an
   internship PDF). They only exercise RAG and citations; replacing them with notes-style
   fixtures is optional cleanup.
-- `evals/golden.jsonl` (uncommitted) still has 13 student-mode items and no runner. It needs
-  docs-mode items written against your own notes.
+- `evals/golden.jsonl` (uncommitted, yours) still has 13 student-mode items. The new runner
+  only uses `evals/general.jsonl`; docs-mode items need your real notes.
+- The local model path is tested only against fake servers (no model until Veritas is done).
 - Not yet verified against the real Gemini API (no key saved yet).
 - MCP in Claude Desktop hasn't been tested (it needs your Desktop config).
 
@@ -163,4 +180,9 @@ Kept: RAG, citations, the agent loop, safety, MCP, memory and voice.
 
 1. You: `jarvis key set`, `JARVIS_LLM_PROVIDER=gemini` in `.env`, then `jarvis llm-check`.
 2. You: put notes in `data/notes/` (or set `JARVIS_NOTES_DIR`), then run `jarvis ingest`.
-3. Me: step 3 (`jarvis watch` and the morning summary).
+3. You: run `jarvis watch` in a terminal tab; allow Script Editor notifications if none show.
+4. When Veritas training is finished, say go: I suggest 2-3 small open models (about 1-3B,
+   with size, licence and RAM), you pick one, and only then is anything downloaded.
+   Then `jarvis eval --providers gemini,local`.
+5. Optional: docs-mode eval items written against your real notes (replacing the stale
+   `evals/golden.jsonl`), and notes-style test fixtures.

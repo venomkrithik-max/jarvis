@@ -195,6 +195,47 @@ jarvis llm-check               # shows where the key came from, then a text repl
 - Transient errors (429/5xx/network) get one retry. Anything else becomes one plain message,
   such as a bad key, an unknown model name or a blocked prompt.
 
+## Local model (llama.cpp, CPU only)
+
+Jarvis can send general-mode answers to an open model running on your Mac through llama.cpp's
+`llama-server`, while docs mode stays on Gemini. Small models are unreliable at tool calling,
+so the local provider is text-only.
+
+```bash
+# Later, once a model is chosen and downloaded (nothing is installed by Jarvis):
+llama-server -m ~/models/MODEL.gguf -ngl 0 --port 8080      # -ngl 0 = CPU only
+
+# in .env:
+#   JARVIS_LLM_PROVIDER=gemini          # docs mode (tools) stays on Gemini
+#   JARVIS_GENERAL_PROVIDER=local       # general answers from the local model
+#   JARVIS_LOCAL_URL=http://127.0.0.1:8080/v1   # default
+#   JARVIS_LOCAL_MODEL=MODEL-NAME       # informational; the server uses what it loaded
+JARVIS_LLM_PROVIDER=local jarvis llm-check   # text check against the local server
+```
+
+- Local answers are labelled `[general] [Local model] [General answer, not from your
+  documents]`.
+- The local model gets the question and earlier general turns only, never notes or memory.
+- **Jarvis refuses a `JARVIS_LOCAL_URL` that isn't on this machine** (localhost, 127.0.0.1 or
+  ::1) and ignores proxy settings, so local answers never leave the Mac.
+- `JARVIS_LLM_PROVIDER=local` also works for general and personal mode. Docs mode then stops
+  with a clear "text-only" error.
+
+### Compare models (`jarvis eval`)
+
+```bash
+jarvis eval --providers gemini,local      # same 12 general questions to each, side by side
+```
+
+- The questions are in `evals/general.jsonl`. Each one has expected phrases, matched as
+  whole words.
+- Answers go through the same general path as chat: no tools, no notes, only the question.
+- It prints hit/miss and seconds per question per provider, plus totals. `!` marks an answer
+  that broke the general-mode rule (no label, or a citation marker).
+- The full report goes to `evals/results/eval-*.json` (gitignored).
+- A provider that can't be built (no Gemini key, say) is skipped, and per-question errors
+  (server not running) show as `ERR`.
+
 ## MCP server
 
 `jarvis-mcp` serves the docs tools over MCP (stdio), using the same code as the agent:
@@ -265,7 +306,8 @@ src/jarvis/
   prompts.py         system prompts + canned replies
   ingest/            loaders (md/txt/html/pdf), chunker, manifest, pipeline, SSRF-safe fetch
   rag/               embeddings (MiniLM ONNX CPU | hash), Chroma store, citations, cited answering
-  llm/               provider interface (tool calling), Gemini (REST), scriptable FakeProvider
+  llm/               provider interface (tool calling), Gemini (REST), local llama.cpp (text), FakeProvider
+  evals.py           `jarvis eval`: same general questions to each provider, scored side by side
   tools/             create_tools(): search_docs, set_reminder; memory tools (personal only)
   agent/             loop (turn cap, live state, citation enforcement), shared executor, safety policy
   mcp_server.py      MCP adapter over the docs tools + `jarvis-mcp` stdio entry point
@@ -279,5 +321,7 @@ src/jarvis/
   voice.py           push-to-talk (faster-whisper CPU + say)
   cli.py             `jarvis` command
 tests/               pytest suite + synthetic fixture documents (not real data)
+evals/general.jsonl  eval questions (results in evals/results/, gitignored)
+nanogpt/           tinygpt: small GPT trained on the CPU (own venv; see nanogpt/README.md)
 data/                notes (default), Chroma index, reminders, memory, models (all gitignored)
 ```

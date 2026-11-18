@@ -118,7 +118,9 @@ The reply always shows its mode. `--trace` shows the router stage and reason.
 7. ~~**`nanogpt/`:** CPU-only tokenizer, dataset prep, a small GPT (10-30M params), a training
    loop with checkpoint/resume, `sample.py`, a smoke run and tests.~~ Done: `nanogpt/tinygpt`,
    in its own venv. No `NanoGPTProvider` yet.
-8. **Local open-model provider** (added 2026-11-18):
+8. ~~**Local open-model provider** (added 2026-11-18).~~ Done: `llm/local.py`,
+   `JARVIS_GENERAL_PROVIDER`, `evals.py` + `evals/general.jsonl` + `jarvis eval`. Tested
+   against fake servers only. Waiting on: Veritas finishing, then a model choice.
    - `LocalProvider` behind `LLMProvider`, selected with `JARVIS_LLM_PROVIDER=local` and a
      configurable model name. **Runtime: llama.cpp (`llama-server`), CPU only (`-ngl 0`)**,
      chosen 2026-11-18. It's reached through its OpenAI-compatible `/v1/chat/completions`

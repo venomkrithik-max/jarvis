@@ -1,0 +1,12 @@
+{"id": "capital-japan", "question": "What is the capital of Japan?", "expect_any": ["tokyo"]}
+{"id": "byte-bits", "question": "How many bits are in a byte?", "expect_any": ["8", "eight"]}
+{"id": "cpu", "question": "What does CPU stand for?", "expect_any": ["central processing unit"]}
+{"id": "ram", "question": "What does RAM stand for?", "expect_any": ["random access memory", "random-access memory"]}
+{"id": "austen", "question": "Who wrote the novel Pride and Prejudice?", "expect_any": ["jane austen", "austen"]}
+{"id": "gold", "question": "What is the chemical symbol for gold?", "expect_any": ["au"]}
+{"id": "twelve-squared", "question": "What is 12 times 12?", "expect_any": ["144"]}
+{"id": "largest-planet", "question": "Which is the largest planet in the solar system?", "expect_any": ["jupiter"]}
+{"id": "photosynthesis", "question": "Which gas do plants take in from the air for photosynthesis?", "expect_any": ["carbon dioxide", "co2"]}
+{"id": "python-def", "question": "In Python, which keyword starts a function definition?", "expect_any": ["def"]}
+{"id": "boiling", "question": "At what temperature in Celsius does water boil at sea level?", "expect_any": ["100"]}
+{"id": "hindi-thanks", "question": "How do you say 'thank you' in Hindi?", "expect_any": ["dhanyavaad", "dhanyavad", "dhanyawad", "shukriya", "धन्यवाद"]}

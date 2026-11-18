@@ -30,3 +30,6 @@ htmlcov/
 nanogpt/.venv/
 nanogpt/data/
 nanogpt/out/
+
+# Eval reports (local results)
+evals/results/

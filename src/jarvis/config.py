@@ -62,6 +62,7 @@ class Settings:
     whisper_model: str = "base.en"
     voice_vocab: str = "Jarvis."
     morning_summary: bool = True
+    general_provider: str = ""  # "" = same as llm_provider; e.g. "local" for general answers
     ignored_secrets: tuple[str, ...] = ()
 
     @property
@@ -107,5 +108,6 @@ class Settings:
             voice_vocab=env("JARVIS_VOICE_VOCAB", "Jarvis."),
             morning_summary=env("JARVIS_MORNING_SUMMARY", "1").strip().lower()
             not in ("0", "false", "no", "off"),
+            general_provider=_choice("JARVIS_GENERAL_PROVIDER", ("", *PROVIDERS), ""),
             ignored_secrets=ignored,
         )

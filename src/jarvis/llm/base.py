@@ -47,7 +47,7 @@ class ProviderError(RuntimeError):
     """A provider failed in a way the user should see as a plain message (no traceback)."""
 
 
-PROVIDERS = ("fake", "gemini")
+PROVIDERS = ("fake", "gemini", "local")
 
 
 class LLMProvider(Protocol):
@@ -67,4 +67,8 @@ def get_provider(name: str) -> LLMProvider:
         from jarvis.llm.gemini import GeminiProvider
 
         return GeminiProvider.from_env()
+    if name == "local":
+        from jarvis.llm.local import LocalProvider
+
+        return LocalProvider.from_env()
     raise ValueError(f"Unknown LLM provider {name!r} (choose one of: {', '.join(PROVIDERS)})")

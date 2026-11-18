@@ -121,7 +121,9 @@ def build_assistant(settings: Settings, confirm):
         ReminderStore(settings.reminders_path, clock), settings.memory_path, clock
     )
     classifier = llm_classifier(llm) if settings.llm_provider != "fake" else None
-    return Assistant(llm, tools, personal, clock, confirm=confirm,
+    general = settings.general_provider
+    general_llm = get_provider(general) if general and general != settings.llm_provider else None
+    return Assistant(llm, tools, personal, clock, confirm=confirm, general_llm=general_llm,
                      classifier=classifier, max_turns=settings.max_turns)  # fmt: skip
 
 
@@ -342,6 +344,9 @@ def cmd_llm_check(args, settings: Settings) -> int:
     t0 = time.monotonic()
     text = llm.chat("Reply with the single word OK.", [Message("user", "ping")]).text
     print(f"text reply: {'ok' if text.strip() else 'EMPTY'} ({time.monotonic() - t0:.1f}s)")
+    if getattr(llm, "name", "") == "local":
+        print("tool call: skipped (the local provider is text-only in Jarvis)")
+        return 0 if text.strip() else 1
     probe = ToolSpec("search_docs", "Search the indexed documents.", {
         "type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"],
     })  # fmt: skip
@@ -412,6 +417,42 @@ def cmd_watch(args, settings: Settings) -> int:
         return 1
     except KeyboardInterrupt:
         print("\nStopped watching.")
+    return 0
+
+
+def _provider_list(value: str) -> list[str]:
+    from jarvis.llm.base import PROVIDERS
+
+    names = [n.strip().lower() for n in value.split(",") if n.strip()]
+    bad = [n for n in names if n not in PROVIDERS]
+    if not names or bad:
+        raise argparse.ArgumentTypeError(f"providers must be from {', '.join(PROVIDERS)}")
+    return names
+
+
+def cmd_eval(args, settings: Settings) -> int:
+    from pathlib import Path
+
+    from jarvis.evals import format_table, load_items, run_eval
+    from jarvis.llm import get_provider
+
+    path = Path(args.file)
+    if not path.exists():
+        print(f"No eval file at {path}. Run from the repo folder or pass --file.")
+        return 1
+    providers = {}
+    for name in args.providers:
+        try:
+            providers[name] = get_provider(name)
+        except ProviderError as exc:
+            print(f"Skipping {name}: {exc}")
+    if not providers:
+        return 1
+    clock = SystemClock()
+    out = Path(args.out_dir) / f"eval-{clock.now():%Y%m%d-%H%M%S}.json"
+    report = run_eval(load_items(path), providers, clock, out_path=out)
+    print(format_table(report))
+    print(f"\nReport: {out}")
     return 0
 
 
@@ -586,6 +627,13 @@ def main(argv: list[str] | None = None) -> int:
 
     p = sub.add_parser("llm-check", help="check the LLM provider (key, model, tool calling)")
     p.set_defaults(func=cmd_llm_check)
+
+    p = sub.add_parser("eval", help="ask each provider the same general questions; compare")
+    p.add_argument("--providers", type=_provider_list, default=["gemini", "local"],
+                   help="comma-separated, e.g. gemini,local (default)")  # fmt: skip
+    p.add_argument("--file", default="evals/general.jsonl")
+    p.add_argument("--out-dir", default="evals/results")
+    p.set_defaults(func=cmd_eval)
 
     p = sub.add_parser("key", help="save/check/remove the Gemini API key in the macOS Keychain")
     p.add_argument("action", choices=["set", "status", "clear"])

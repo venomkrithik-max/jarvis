@@ -4,7 +4,7 @@ Jarvis is a personal tool that runs on your Mac. It has no server, no account, n
 no telemetry (Chroma's own telemetry is switched off in code). This page lists everything that
 can leave the machine, and everything Jarvis keeps on disk.
 
-_Last checked against the code: 2026-11-18 (step 5). Update this file whenever a change adds or
+_Last checked against the code: 2026-11-18 (step 8). Update this file whenever a change adds or
 removes an outbound path._
 
 ## What leaves your Mac
@@ -28,12 +28,26 @@ The one routine outbound channel. With the default `fake` provider, nothing is s
 - Only the passages retrieved for a question are sent, never the whole notes folder. Keep
   anything you'd never send out of the notes folder, or leave Jarvis on the `fake` provider.
 
+### Local model (`JARVIS_GENERAL_PROVIDER=local` or `JARVIS_LLM_PROVIDER=local`)
+
+**Nothing leaves your Mac.** The local model runs in llama.cpp's server on this machine:
+
+- Jarvis only accepts a server address on this computer (localhost, 127.0.0.1 or ::1), and
+  it ignores proxy settings for that connection.
+- It gets the same text a general Gemini call would: the question, today's date and earlier
+  general turns from the session. Never notes or memory.
+- Docs questions still go to the main provider (Gemini). The local provider is text-only and
+  refuses tools.
+- `jarvis eval` sends its fixed question set (`evals/general.jsonl`) to every provider you
+  name, and only that.
+
 ### 2. Downloads (one time, or when you run a command)
 
 | When | From | What |
 |---|---|---|
 | First use of the MiniLM embedder | `chroma-onnx-models.s3.amazonaws.com` | The ~80 MB embedding model, cached in `~/.cache/chroma/onnx_models/` |
 | `jarvis voice-setup` (asks first) | Hugging Face (`Systran/faster-whisper-*`) | The speech model, saved in `data/models/` |
+| A local model (only when you choose and download one) | Wherever you download the GGUF file from | Jarvis never downloads models itself |
 | `jarvis fetch URL` (you run it) | The URL you give, plus its `robots.txt` | One page or file, saved in your notes folder under `<host>/`. Private and local addresses are refused |
 | `pip install` | PyPI | Packages |
 
@@ -85,6 +99,7 @@ Everything is under `data/` in the project folder (gitignored), unless noted.
 | `data/state.json` | The date the morning summary was last shown (nothing else) |
 | `data/memory.json` | Notes and tasks. Saved only when you ask, after a y/N confirmation; ID numbers, card numbers and passwords are refused |
 | `data/models/` | The speech model |
+| `evals/results/` | Eval reports from `jarvis eval`: the fixed questions and each provider's answers |
 | `~/.cache/chroma/onnx_models/` | The embedding model |
 | `.env` | Settings only (no secrets) |
 | Keychain | The Gemini API key |

@@ -28,7 +28,7 @@ from jarvis.agent.loop import Agent
 from jarvis.clock import Clock
 from jarvis.llm.base import LLMProvider, Message
 from jarvis.personal import PersonalAssistant
-from jarvis.prompts import GENERAL_LABEL, GENERAL_SYSTEM_PROMPT, NOT_FOUND
+from jarvis.prompts import GENERAL_LABEL, GENERAL_SYSTEM_PROMPT, LOCAL_LABEL, NOT_FOUND
 from jarvis.rag.citations import Citation, cited_numbers, strip_markers
 from jarvis.router import Classifier, Mode, Route, route
 from jarvis.sensitive import find_sensitive
@@ -36,6 +36,19 @@ from jarvis.tools.base import ToolRegistry
 
 MAX_TURNS_KEPT = 6
 MAX_HISTORY_CHARS = 6000
+
+
+def general_reply(llm: LLMProvider, clock: Clock, question: str,
+                  history: list[Message] | None = None) -> str:  # fmt: skip
+    """One general-mode answer: no tools, no notes, no memory; labelled and never cited.
+    Answers from the local model also carry LOCAL_LABEL."""
+    system = f"{GENERAL_SYSTEM_PROMPT}\n\nToday is {clock.now():%A %d %B %Y}."
+    text = llm.chat(system, [*(history or []), Message("user", question)], []).text.strip()
+    text = strip_markers(text, set(cited_numbers(text))).strip()
+    label = (
+        f"{LOCAL_LABEL} {GENERAL_LABEL}" if getattr(llm, "name", "") == "local" else GENERAL_LABEL
+    )
+    return f"{label}\n{text}"
 
 
 @dataclass
@@ -75,8 +88,10 @@ class Assistant:
         confirm: Confirm = deny_all,
         classifier: Classifier | None = None,
         max_turns: int = 8,
+        general_llm: LLMProvider | None = None,
     ) -> None:
         self.llm = llm
+        self.general_llm = general_llm or llm  # e.g. the local model for general answers
         self.personal = personal
         self.clock = clock
         self.confirm = confirm
@@ -110,12 +125,7 @@ class Assistant:
 
     def general_answer(self, question: str) -> str:
         """No tools, no memory: the question, today's date and earlier *general* turns only."""
-        now = self.clock.now()
-        system = f"{GENERAL_SYSTEM_PROMPT}\n\nToday is {now:%A %d %B %Y}."
-        messages = [*self._history(Mode.GENERAL), Message("user", question)]
-        text = self.llm.chat(system, messages, []).text.strip()
-        text = strip_markers(text, set(cited_numbers(text))).strip()
-        return f"{GENERAL_LABEL}\n{text}"
+        return general_reply(self.general_llm, self.clock, question, self._history(Mode.GENERAL))
 
     def ask(self, question: str, mode: Mode | None = None) -> Reply:
         reply = self._ask(question, mode)
