@@ -1,5 +1,6 @@
 """set_reminder + a small JSON reminder store (data/reminders.json). Local only: nothing is
-sent anywhere; `jarvis due` is how reminders surface."""
+sent anywhere. Reminders surface through `jarvis due`, `jarvis daily` and, when it's running,
+`jarvis watch` (a macOS notification, once per reminder)."""
 
 from __future__ import annotations
 
@@ -25,6 +26,7 @@ class Reminder:
     created: str
     done: bool = False
     source: str = ""
+    notified: str = ""  # when `jarvis watch` showed it (ISO); "" = not yet
 
     @property
     def due_at(self) -> datetime:
@@ -79,6 +81,23 @@ class ReminderStore:
         """Open reminders that are overdue or due within the window."""
         horizon = self.clock.now() + within
         return [r for r in self.list() if r.due_at <= horizon]
+
+    def pending_notifications(self) -> list[Reminder]:
+        """Open reminders whose time has come and that haven't been shown yet."""
+        now = self.clock.now()
+        return [r for r in self.list() if r.due_at <= now and not r.notified]
+
+    def next_unnotified(self) -> Reminder | None:
+        return next((r for r in self.list() if not r.notified), None)
+
+    def mark_notified(self, reminder_id: str) -> bool:
+        items = self._load()
+        for r in items:
+            if r.id == reminder_id:
+                r.notified = self.clock.now().isoformat(timespec="seconds")
+                self._save(items)
+                return True
+        return False
 
     def mark_done(self, reminder_id: str) -> bool:
         items = self._load()

@@ -103,6 +103,22 @@ jarvis tasks               # open tasks (--done ID, --all)
 jarvis memory list         # notes and tasks (--kind note|task); memory delete ID; memory clear
 ```
 
+### Notifications and the morning summary
+
+```bash
+jarvis watch               # macOS notification when a reminder is due; Ctrl-C to stop (--once: check and exit)
+```
+
+- `jarvis watch` sleeps until the next reminder is due (it checks at least once a minute).
+  Each reminder pops up once, and a restarted watcher doesn't repeat it.
+- A reminder that came due while nothing was watching shows on the next check, with the time
+  it was due. Only one watcher can run at a time.
+- Notifications come from macOS's `osascript`. If none appear, allow notifications for
+  Script Editor in System Settings > Notifications.
+- The first `jarvis chat` or `jarvis voice` of the day starts with the `jarvis daily` summary.
+  The day turns over at 4 am. It's local (no LLM); turn it off with
+  `JARVIS_MORNING_SUMMARY=0`.
+
 - Notes and tasks live in `data/memory.json`, and are saved only when you ask.
 - Jarvis refuses to save Aadhaar, PAN or USN numbers, card or bank account numbers, IFSC,
   passwords, PINs, OTPs, CVVs, API keys or other long digit runs, and says why.
@@ -229,7 +245,9 @@ src/jarvis/
   assistant.py       routes a question, runs the mode, labels the reply, docs -> general fallback
   personal.py        local reminders/notes/tasks (no LLM); when.py: local date parsing
   memory.py          data/memory.json store; sensitive.py: refuse IDs/cards/passwords
-  daily.py           `jarvis daily`; voice.py: push-to-talk (faster-whisper CPU + say)
+  daily.py           `jarvis daily`; morning.py: first-chat-of-the-day summary
+  watch.py           `jarvis watch`: macOS notifications for due reminders
+  voice.py           push-to-talk (faster-whisper CPU + say)
   cli.py             `jarvis` command
 tests/               pytest suite + synthetic fixture documents (not real data)
 data/                notes (default), Chroma index, reminders, memory, models (all gitignored)

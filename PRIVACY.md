@@ -4,7 +4,7 @@ Jarvis is a personal tool that runs on your Mac. It has no server, no account, n
 no telemetry (Chroma's own telemetry is switched off in code). This page lists everything that
 can leave the machine, and everything Jarvis keeps on disk.
 
-_Last checked against the code: 2026-11-18 (step 2). Update this file whenever a change adds or
+_Last checked against the code: 2026-11-18 (step 3). Update this file whenever a change adds or
 removes an outbound path._
 
 ## What leaves your Mac
@@ -51,6 +51,7 @@ notes) are not exposed over MCP.
 
 - Notes, tasks and reminders (`data/memory.json`, `data/reminders.json`)
 - Audio from the microphone (kept in memory for one turn, never written to disk)
+- Reminder notifications and the morning summary: shown locally by macOS, no LLM involved
 - Your notes folder, except the passages retrieved for a question sent to Gemini (or to an
   MCP client)
 - The search index (`data/chroma/`)
@@ -80,7 +81,8 @@ Everything is under `data/` in the project folder (gitignored), unless noted.
 |---|---|
 | `data/notes/` (or `JARVIS_NOTES_DIR`) | Your notes and documents, plus an optional `manifest.json`. Jarvis only writes here when you run `jarvis fetch` |
 | `data/chroma/` | The search index built from them (hidden folders such as `.obsidian` are never indexed) |
-| `data/reminders.json` | Reminders |
+| `data/reminders.json` | Reminders (and when `jarvis watch` showed each one) |
+| `data/state.json` | The date the morning summary was last shown (nothing else) |
 | `data/memory.json` | Notes and tasks. Saved only when you ask, after a y/N confirmation; ID numbers, card numbers and passwords are refused |
 | `data/models/` | The speech model |
 | `~/.cache/chroma/onnx_models/` | The embedding model |

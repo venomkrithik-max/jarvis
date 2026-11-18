@@ -11,8 +11,8 @@ Jarvis is a personal assistant and second brain over your own files. Design:
 |---|---|---|
 | 1 | API key in the macOS Keychain (`jarvis key set/status/clear`), PRIVACY.md | **done** |
 | 2 | Remove student mode; docs mode over a configurable notes folder | **done** |
-| 3 | `jarvis watch`: macOS notification when a reminder is due; morning summary on first chat of the day | **next** |
-| 4 | Repeating reminders and snooze | |
+| 3 | `jarvis watch`: macOS notification when a reminder is due; morning summary on first chat of the day | **done** |
+| 4 | Repeating reminders and snooze | **next** |
 | 5 | Session-only chat history for follow-ups (never saved, no personal data) | |
 | 6 | Merge duplicate notes; voice speaks only prose | |
 | 7 | `nanogpt/`: CPU tokenizer, dataset prep, small GPT, train with checkpoint/resume, sample, smoke run, tests | **done** |
@@ -44,7 +44,10 @@ Jarvis is a personal assistant and second brain over your own files. Design:
   writes by elicitation or client approval. Personal tools are never exposed.
 - **Provider:** Gemini over REST, or the offline fake (the default). The key is read from the
   Keychain only.
-- **Tests:** 402 fast tests pass (plus 1 slow, 1 live), and ruff is clean.
+- **Reminders that go off:** `jarvis watch` (macOS notifications), plus a morning summary
+  on the first chat of the day.
+- **Tests:** 419 fast tests pass (plus 1 slow, 1 live), and ruff is clean. nanogpt has 43
+  of its own.
 
 ## Session 7 (2026-11-18)
 
@@ -88,6 +91,19 @@ Kept: RAG, citations, the agent loop, safety, MCP, memory and voice.
 - Smoke run: validation loss 5.78 -> 0.61 in 300 steps (1.2 s).
 - The `small` preset trains at ~0.3 s/step (batch 16 x 256, 4 threads).
 - 43 tests, run with `cd nanogpt && .venv/bin/python -m pytest`.
+
+### Step 3: reminders that go off
+
+- `jarvis watch` (and `--once`) sleeps until the next due reminder (60 s cap), then shows a
+  macOS notification through `osascript`. The text is passed as an argument, never spliced
+  into the script.
+- Each reminder is shown once (`notified` is saved in reminders.json). Late reminders say when
+  they were due, a failed notification is retried, and a lock file stops a second watcher.
+- Morning summary: the first `jarvis chat` or `jarvis voice` of the day prints `jarvis daily`
+  first. The day starts at 4 am; `JARVIS_MORNING_SUMMARY=0` turns it off. `data/state.json`
+  holds only that date.
+- Checked for real: `osascript` accepted a notification and the second run stayed quiet.
+  Whether the banner shows depends on macOS notification permission for Script Editor.
 
 ## Known limits
 

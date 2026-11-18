@@ -99,8 +99,9 @@ The reply always shows its mode. `--trace` shows the router stage and reason.
 
 1. ~~API key in the macOS Keychain, plus PRIVACY.md.~~ Done.
 2. ~~Remove student mode; docs mode over a configurable notes folder.~~ Done.
-3. **Reminders that go off:** a `jarvis watch` loop sends a macOS notification when a reminder
-   is due, plus a morning summary on the first chat of the day.
+3. ~~**Reminders that go off:** a `jarvis watch` loop sends a macOS notification when a
+   reminder is due, plus a morning summary on the first chat of the day.~~ Done (`watch.py`,
+   `morning.py`).
 4. **Repeating reminders and snooze:** "every weekday", "snooze 10 minutes".
 5. **Session-only chat history for follow-ups:** in memory only, never saved, never containing
    personal-mode data.

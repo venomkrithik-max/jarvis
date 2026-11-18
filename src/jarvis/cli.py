@@ -181,10 +181,26 @@ def chat_loop(assistant, trace: bool = False) -> int:
         print()
 
 
+def show_morning_summary(settings: Settings) -> str | None:
+    """`jarvis daily` before the first chat of the day (local, no LLM)."""
+    from jarvis.morning import morning_summary
+    from jarvis.tools.reminders import ReminderStore
+
+    clock = SystemClock()
+    text = morning_summary(
+        _memory(settings), ReminderStore(settings.reminders_path, clock), clock,
+        settings.state_path, enabled=settings.morning_summary,
+    )  # fmt: skip
+    if text:
+        print(text + "\n")
+    return text
+
+
 def cmd_chat(args, settings: Settings) -> int:
     from jarvis.router import Mode
 
     assistant = build_assistant(settings, _cli_confirm(args.yes))
+    show_morning_summary(settings)
     if not args.question:
         return chat_loop(assistant, trace=args.trace)
     mode = Mode(args.mode) if args.mode else None
@@ -207,6 +223,7 @@ def cmd_voice(args, settings: Settings) -> int:
         )
         session = VoiceSession(SoundDeviceRecorder(), transcriber, SaySpeaker())
         session.assistant = build_assistant(settings, session.confirm)
+        show_morning_summary(settings)
         session.run()
     except VoiceSetupError as exc:
         print(exc)
@@ -332,6 +349,28 @@ def cmd_key(args, settings: Settings) -> int:
     except keychain.KeychainError as exc:
         print(f"Keychain error: {exc}")
         return 1
+
+
+def cmd_watch(args, settings: Settings) -> int:
+    from jarvis import watch
+    from jarvis.tools.reminders import ReminderStore
+
+    clock = SystemClock()
+    watcher = watch.Watcher(ReminderStore(settings.reminders_path, clock), clock,
+                            watch.default_notifier())  # fmt: skip
+    try:
+        with watch.single_instance(settings.data_dir / "watch.lock"):
+            if args.once:
+                watcher.tick()
+                return 0
+            print("Watching reminders (macOS notifications). Ctrl-C to stop.")
+            watcher.run()
+    except watch.AlreadyRunningError as exc:
+        print(exc)
+        return 1
+    except KeyboardInterrupt:
+        print("\nStopped watching.")
+    return 0
 
 
 def _memory(settings: Settings):
@@ -460,6 +499,10 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--model", choices=["tiny.en", "base.en", "small.en"])
     p.add_argument("--yes", action="store_true", help="don't ask before downloading")
     p.set_defaults(func=cmd_voice_setup)
+
+    p = sub.add_parser("watch", help="notify (macOS) when a reminder is due; Ctrl-C to stop")
+    p.add_argument("--once", action="store_true", help="check once and exit")
+    p.set_defaults(func=cmd_watch)
 
     p = sub.add_parser("daily", help="today's tasks, due reminders and a one-line summary")
     p.set_defaults(func=cmd_daily)

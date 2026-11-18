@@ -16,6 +16,7 @@ def data_dir(tmp_path, monkeypatch, raw_dir):
     monkeypatch.setenv("JARVIS_EMBEDDER", "hash")
     monkeypatch.setenv("JARVIS_LLM_PROVIDER", "fake")
     monkeypatch.setenv("JARVIS_MAX_DISTANCE", "2")  # hash embedder distances aren't calibrated
+    monkeypatch.setenv("JARVIS_MORNING_SUMMARY", "0")  # tested in test_morning.py
     return data
 
 

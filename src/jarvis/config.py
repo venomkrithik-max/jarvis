@@ -61,6 +61,7 @@ class Settings:
     mcp_confirm: str
     whisper_model: str = "base.en"
     voice_vocab: str = "Jarvis."
+    morning_summary: bool = True
     ignored_secrets: tuple[str, ...] = ()
 
     @property
@@ -74,6 +75,10 @@ class Settings:
     @property
     def memory_path(self) -> Path:
         return self.data_dir / "memory.json"
+
+    @property
+    def state_path(self) -> Path:
+        return self.data_dir / "state.json"
 
     @property
     def models_dir(self) -> Path:
@@ -100,5 +105,7 @@ class Settings:
                 "JARVIS_WHISPER_MODEL", ("tiny.en", "base.en", "small.en"), "base.en"
             ),  # fmt: skip
             voice_vocab=env("JARVIS_VOICE_VOCAB", "Jarvis."),
+            morning_summary=env("JARVIS_MORNING_SUMMARY", "1").strip().lower()
+            not in ("0", "false", "no", "off"),
             ignored_secrets=ignored,
         )
