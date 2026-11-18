@@ -16,6 +16,7 @@ Jarvis is a personal assistant and second brain over your own files. Design:
 | 5 | Session-only chat history for follow-ups (never saved, no personal data) | |
 | 6 | Merge duplicate notes; voice speaks only prose | |
 | 7 | `nanogpt/`: CPU tokenizer, dataset prep, small GPT, train with checkpoint/resume, sample, smoke run, tests | |
+| 8 | `LocalProvider` (`JARVIS_LLM_PROVIDER=local`): local open model for general answers, labelled `[Local model]`; fake-server tests only until Veritas finishes; in the evals beside Gemini | runtime choice pending |
 
 ## What exists now
 
