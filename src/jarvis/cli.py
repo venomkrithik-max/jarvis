@@ -115,7 +115,7 @@ def build_assistant(settings: Settings, confirm):
         ReminderStore(settings.reminders_path, clock), settings.memory_path, clock
     )
     classifier = llm_classifier(llm) if settings.llm_provider != "fake" else None
-    return Assistant(llm, tools, personal, clock, settings.profile_path, confirm=confirm,
+    return Assistant(llm, tools, personal, clock, confirm=confirm,
                      classifier=classifier, max_turns=settings.max_turns)  # fmt: skip
 
 

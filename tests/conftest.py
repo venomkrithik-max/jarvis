@@ -87,34 +87,16 @@ def store(tmp_path: Path) -> VectorStore:
 
 
 # ---- step 2 fixtures -------------------------------------------------------------------------
-import json  # noqa: E402
 from datetime import datetime  # noqa: E402
 
 from jarvis.clock import IST, FixedClock  # noqa: E402
 from jarvis.ingest.pipeline import ingest_dir  # noqa: E402
 from jarvis.tools import create_tools  # noqa: E402
 
-PROFILE = {
-    "course": "BE",
-    "branch": "AIML",
-    "semester": 7,
-    "cgpa": 7.5,
-    "annual_family_income": 200000,
-    "domicile_state": "StateX",
-    "category": "CAT_A",
-}
-
 
 @pytest.fixture
 def clock() -> FixedClock:
     return FixedClock(datetime(2026, 11, 15, 10, 0, tzinfo=IST))
-
-
-@pytest.fixture
-def profile_path(tmp_path: Path) -> Path:
-    path = tmp_path / "profile.json"
-    path.write_text(json.dumps(PROFILE))
-    return path
 
 
 @pytest.fixture

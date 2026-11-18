@@ -109,7 +109,7 @@ def _annotations(tool: Tool) -> types.ToolAnnotations:
         read_only_hint=read_only,
         destructive_hint=False,
         idempotent_hint=read_only,
-        open_world_hint=False,  # everything is local: index, profile, reminder file
+        open_world_hint=False,  # everything is local: index, reminder file
     )
 
 

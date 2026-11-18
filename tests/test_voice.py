@@ -50,7 +50,7 @@ class FakeSpeaker:
 
 
 @pytest.fixture
-def make_session(tools, clock, profile_path, tmp_path):
+def make_session(tools, clock, tmp_path):
     def _make(transcripts, keys, script=None, clips=None):
         keys = iter(keys)
         out: list[str] = []
@@ -60,7 +60,7 @@ def make_session(tools, clock, profile_path, tmp_path):
         personal = PersonalAssistant(ReminderStore(tmp_path / "reminders.json", clock),
                                      tmp_path / "memory.json", clock)  # fmt: skip
         session.assistant = Assistant(FakeProvider(script=script), tools, personal, clock,
-                                      profile_path, confirm=session.confirm)  # fmt: skip
+                                      confirm=session.confirm)  # fmt: skip
         return session, rec, stt, spk, out
 
     return _make

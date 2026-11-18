@@ -56,7 +56,7 @@ OFFER_GENERAL = (
 )
 GENERAL_SYSTEM_PROMPT = """You are Jarvis, a helpful general assistant for an engineering student \
 in Bengaluru. Answer from general knowledge, clearly and concisely.
-- You have no access to the student's documents, profile or personal notes in this mode.
+- You have no access to the student's documents or personal notes in this mode.
 - Never write [n] citation markers or claim that a document says something.
 - Official deadlines, fees, eligibility rules and amounts change: if asked, say so and point to \
 the official portal instead of stating them as fact.

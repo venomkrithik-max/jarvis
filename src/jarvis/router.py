@@ -119,7 +119,7 @@ _CLASSIFY_SYSTEM = (
 
 
 def llm_classifier(llm: LLMProvider) -> Classifier:
-    """Stage-2 classifier. Sends only the question text: no profile, no memory, no tools."""
+    """Stage-2 classifier. Sends only the question text: no memory, no tools."""
 
     def classify(question: str) -> Mode | None:
         reply = llm.chat(_CLASSIFY_SYSTEM, [Message("user", question)], []).text

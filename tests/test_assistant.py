@@ -13,7 +13,7 @@ from jarvis.tools.reminders import ReminderStore
 
 
 @pytest.fixture
-def make_assistant(tools, clock, profile_path, tmp_path):
+def make_assistant(tools, clock, tmp_path):
     def _make(script=None, confirm=lambda call, verdict: True, **kw):
         llm = FakeProvider(script=script)
         personal = PersonalAssistant(
@@ -21,7 +21,7 @@ def make_assistant(tools, clock, profile_path, tmp_path):
             memory_path=tmp_path / "memory.json",
             clock=clock,
         )
-        return Assistant(llm, tools, personal, clock, profile_path, confirm=confirm, **kw), llm
+        return Assistant(llm, tools, personal, clock, confirm=confirm, **kw), llm
 
     return _make
 
@@ -44,7 +44,6 @@ def test_general_mode_is_labelled_uncited_and_private(make_assistant):
     assert r.render().startswith("[general] [General answer, not from your documents]")
     call = llm.calls[0]
     assert call.tools == []  # no document tools in general mode
-    assert "student_profile" not in call.system and "cgpa" not in call.system.lower()
     assert [m.content for m in call.messages] == ["What is recursion?"]
 
 

@@ -270,13 +270,13 @@ def test_unknown_provider_lists_choices():
 # ---- integration with the agent -------------------------------------------------------------
 
 
-def test_agent_runs_end_to_end_on_mocked_gemini(tools, clock, profile_path):
+def test_agent_runs_end_to_end_on_mocked_gemini(tools, clock):
     from jarvis.agent.loop import Agent
 
     call = {"functionCall": {"name": "search_docs", "args": {"query": "examination fee"}},
             "thoughtSignature": "SIG"}  # fmt: skip
     rec = Recorder(reply(call), reply({"text": "The last date is 20 November 2026 [1]."}))
-    res = Agent(provider(rec), tools, clock, profile_path).run("When is the exam fee due?")
+    res = Agent(provider(rec), tools, clock).run("When is the exam fee due?")
     assert res.stop_reason == "answer" and res.citations[0].source == "sample_circular.txt"
     second = rec.body(1)
     assert second["contents"][1]["parts"] == [call]

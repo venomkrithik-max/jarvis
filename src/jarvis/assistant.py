@@ -1,7 +1,7 @@
 """The front door: route a question, run the right mode, and label the reply with its mode.
 
 - student: the cited agent over data/raw (unchanged rules: citations, nudges, labels).
-- general: one LLM call with no tools, no profile and no personal data; always labelled and
+- general: one LLM call with no tools and no personal data; always labelled and
   stripped of [n] markers, so it can never look cited.
 - personal: local handler (personal.py); no LLM call.
 
@@ -14,7 +14,6 @@ Fallback after a student-mode NOT_FOUND (or an ungrounded student answer):
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from pathlib import Path
 
 from jarvis.agent.executor import Confirm, ToolTrace, deny_all
 from jarvis.agent.loop import Agent
@@ -54,7 +53,6 @@ class Assistant:
         student_tools: ToolRegistry,
         personal: PersonalAssistant,
         clock: Clock,
-        profile_path: Path,
         *,
         confirm: Confirm = deny_all,
         classifier: Classifier | None = None,
@@ -65,11 +63,10 @@ class Assistant:
         self.clock = clock
         self.confirm = confirm
         self.classifier = classifier
-        self.agent = Agent(llm, student_tools, clock, profile_path, max_turns=max_turns,
-                           confirm=confirm)  # fmt: skip
+        self.agent = Agent(llm, student_tools, clock, max_turns=max_turns, confirm=confirm)
 
     def general_answer(self, question: str) -> str:
-        """No tools, no profile, no memory: only the question (and today's date) is sent."""
+        """No tools, no memory: only the question (and today's date) is sent."""
         now = self.clock.now()
         system = f"{GENERAL_SYSTEM_PROMPT}\n\nToday is {now:%A %d %B %Y}."
         text = self.llm.chat(system, [Message("user", question)], []).text.strip()

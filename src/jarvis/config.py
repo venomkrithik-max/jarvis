@@ -70,10 +70,6 @@ class Settings:
         return self.data_dir / "chroma"
 
     @property
-    def profile_path(self) -> Path:
-        return self.data_dir / "profile.json"
-
-    @property
     def reminders_path(self) -> Path:
         return self.data_dir / "reminders.json"
 

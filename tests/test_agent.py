@@ -17,10 +17,10 @@ from jarvis.tools.reminders import ReminderStore
 
 
 @pytest.fixture
-def make_agent(tools, clock, profile_path):
+def make_agent(tools, clock):
     def _make(script=None, **kw):
         llm = FakeProvider(script=script)
-        return Agent(llm, tools, clock, profile_path, **kw), llm
+        return Agent(llm, tools, clock, **kw), llm
 
     return _make
 
@@ -47,27 +47,25 @@ def test_search_then_cited_answer(make_agent):
     assert tool_results(llm, 1)[0]["results"][0]["n"] == 1
 
 
-def test_live_state_is_rebuilt_before_every_call(make_agent, clock, profile_path):
+def test_live_state_is_rebuilt_before_every_call(make_agent, clock):
     def step1(system, messages, tools):
         clock.advance(days=1)
-        data = json.loads(profile_path.read_text())
-        profile_path.write_text(json.dumps({**data, "cgpa": 9.4}))
         return tool_call("search_docs", query="fee")
 
     agent, llm = make_agent([step1, LLMResponse(text="ok [1]")])
     agent.run("hi")
     first, second = llm.calls[0].system, llm.calls[1].system
     assert "today: 2026-11-15 (Sunday)" in first and "today: 2026-11-16 (Monday)" in second
-    assert '"cgpa": 7.5' in first and '"cgpa": 9.4' in second
-    assert '"year": 4' in first
     # live state goes in the system prompt only; it never piles up in the history
     assert all("live_state" not in m.content for m in llm.calls[1].messages)
 
 
-def test_missing_profile_is_stated(tools, clock, tmp_path):
-    llm = FakeProvider(script=[LLMResponse(text="hello")])
-    Agent(llm, tools, clock, tmp_path / "none.json").run("hi")
-    assert "student_profile: not set" in llm.calls[0].system
+def test_live_state_holds_only_date_and_time(make_agent):
+    agent, llm = make_agent([LLMResponse(text="hello")])
+    agent.run("hi")
+    state = llm.calls[0].system.split("<live_state>", 1)[1]
+    assert state.strip().splitlines()[0].startswith("today: 2026-11-15")
+    assert "profile" not in state and len(state.strip().splitlines()) == 2
 
 
 def test_max_turns_cap(make_agent):

@@ -6,12 +6,10 @@ import json
 import logging
 import re
 from dataclasses import dataclass, field
-from pathlib import Path
 
 from jarvis.agent.executor import Confirm, ToolTrace, deny_all, execute_tool_call
 from jarvis.clock import Clock
 from jarvis.llm.base import LLMProvider, Message
-from jarvis.profile import ProfileError, load_profile, with_derived
 from jarvis.prompts import (
     AGENT_SYSTEM_PROMPT,
     CITATION_NUDGE,
@@ -63,18 +61,11 @@ class AgentResult:
     invalid_citations: list[int] = field(default_factory=list)  # [n] markers stripped from text
 
 
-def live_state(clock: Clock, profile_path: Path) -> str:
+def live_state(clock: Clock) -> str:
+    """Date and time only. No profile, memory or other personal data goes in the prompt."""
     now = clock.now()
-    try:
-        profile = load_profile(profile_path)
-        prof = json.dumps(with_derived(profile)) if profile else f"not set ({profile_path} missing)"
-    except ProfileError as exc:
-        prof = f"invalid ({exc})"
     return (
-        "<live_state>\n"
-        f"today: {now:%Y-%m-%d} ({now:%A}), local time {now:%H:%M} IST\n"
-        f"student_profile: {prof}\n"
-        "</live_state>"
+        f"<live_state>\ntoday: {now:%Y-%m-%d} ({now:%A}), local time {now:%H:%M} IST\n</live_state>"
     )
 
 
@@ -84,7 +75,6 @@ class Agent:
         provider: LLMProvider,
         tools: ToolRegistry,
         clock: Clock,
-        profile_path: Path,
         *,
         max_turns: int = 8,
         confirm: Confirm = deny_all,
@@ -94,7 +84,6 @@ class Agent:
         self.provider = provider
         self.tools = tools
         self.clock = clock
-        self.profile_path = profile_path
         self.max_turns = max_turns
         self.confirm = confirm
 
@@ -107,8 +96,8 @@ class Agent:
         search_nudged = False  # "use the documents" nudge used
 
         for turn in range(1, self.max_turns + 1):
-            # Rebuilt before *every* call so date and profile are never stale.
-            system = f"{AGENT_SYSTEM_PROMPT}\n\n{live_state(self.clock, self.profile_path)}"
+            # Rebuilt before *every* call so the date is never stale.
+            system = f"{AGENT_SYSTEM_PROMPT}\n\n{live_state(self.clock)}"
             resp = self.provider.chat(system, messages, self.tools.specs())
 
             if resp.tool_calls:
