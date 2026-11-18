@@ -6,8 +6,10 @@ Stage 1 is pure rules (free, deterministic, unit-tested):
   - small talk goes to general;
   - docs needs a reference to the user's own notes or files ("in my notes", "what did I write
     about", "search my documents for").
-Stage 2, for anything left, is an optional classifier (e.g. the LLM) that may pick docs or
-general only. If it's missing or fails, the default is general.
+Then, within a chat session, a short follow-up ("why?", "what about the late fee?", "explain
+that") keeps the previous turn's mode. Stage 2, for anything left, is an optional classifier
+(e.g. the LLM) that may pick docs or general only. If it's missing or fails, the default is
+general.
 
 "Notes" is ambiguous: saved notes (memory.json, personal mode) vs the notes folder (docs mode).
 Listing or searching saved notes ("show my notes", "what did I note about") is personal; asking
@@ -77,6 +79,22 @@ _DOCS = re.compile(
 )
 
 
+_FOLLOW_LEAD = re.compile(
+    r"^\s*(?:and|but|also|so|then|what\s+about|how\s+about|why|how\s+come|how\s+so|really"
+    r"|more|tell\s+me\s+more|go\s+on|explain|elaborate|expand|summari[sz]e|in\s+short"
+    r"|which\s+one|the\s+(?:first|second|third|last|other)\s+one)\b",
+    re.I,
+)
+_ANAPHORA = re.compile(r"\b(?:it|its|that|this|those|these|they|them|their|the\s+same)\b", re.I)
+
+
+def is_follow_up(question: str) -> bool:
+    """Leans on the previous turn: a follow-up opener, or a short question with "it/that/them"."""
+    if _FOLLOW_LEAD.match(question):
+        return True
+    return len(question.split()) <= 8 and bool(_ANAPHORA.search(question))
+
+
 def personal_intent(question: str) -> str | None:
     for rx, why in _PERSONAL_RE:
         if rx.search(question):
@@ -84,8 +102,8 @@ def personal_intent(question: str) -> str | None:
     return None
 
 
-def route(question: str, *, classifier: Classifier | None = None, force: Mode | None = None
-          ) -> Route:  # fmt: skip
+def route(question: str, *, classifier: Classifier | None = None, force: Mode | None = None,
+          previous: Mode | None = None) -> Route:  # fmt: skip
     if force is not None:
         return Route(force, f"mode forced to {force}", "forced")
     if why := personal_intent(question):
@@ -94,6 +112,8 @@ def route(question: str, *, classifier: Classifier | None = None, force: Mode | 
         return Route(Mode.GENERAL, "small talk", "rule")
     if m := _DOCS.search(question):
         return Route(Mode.DOCS, f"refers to your files ({m.group(0)!r})", "rule")
+    if previous in (Mode.DOCS, Mode.GENERAL) and is_follow_up(question):
+        return Route(previous, f"follow-up to the previous {previous} answer", "follow-up")
     if classifier is not None:
         try:
             picked = classifier(question)

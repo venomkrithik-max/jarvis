@@ -13,8 +13,8 @@ Jarvis is a personal assistant and second brain over your own files. Design:
 | 2 | Remove student mode; docs mode over a configurable notes folder | **done** |
 | 3 | `jarvis watch`: macOS notification when a reminder is due; morning summary on first chat of the day | **done** |
 | 4 | Repeating reminders and snooze | **done** |
-| 5 | Session-only chat history for follow-ups (never saved, no personal data) | **next** |
-| 6 | Merge duplicate notes; voice speaks only prose | |
+| 5 | Session-only chat history for follow-ups (never saved, no personal data) | **done** |
+| 6 | Merge duplicate notes; voice speaks only prose | **next** |
 | 7 | `nanogpt/`: CPU tokenizer, dataset prep, small GPT, train with checkpoint/resume, sample, smoke run, tests | **done** |
 | 8 | `LocalProvider` (`JARVIS_LLM_PROVIDER=local`): local open model for general answers, labelled `[Local model]`; fake-server tests only until Veritas finishes; in the evals beside Gemini | runtime: llama.cpp, CPU only; eval runner built here |
 
@@ -46,7 +46,7 @@ Jarvis is a personal assistant and second brain over your own files. Design:
   Keychain only.
 - **Reminders that go off:** `jarvis watch` (macOS notifications), plus a morning summary
   on the first chat of the day. Repeating reminders and snooze.
-- **Tests:** 514 fast tests pass (plus 1 slow, 1 live), and ruff is clean. nanogpt has 43
+- **Tests:** 534 fast tests pass (plus 1 slow, 1 live), and ruff is clean. nanogpt has 43
   of its own.
 
 ## Session 7 (2026-11-18)
@@ -120,9 +120,21 @@ Kept: RAG, citations, the agent loop, safety, MCP, memory and voice.
 - Checked for real through the CLI: repeating reminders, the 5-minute minimum, `--done`,
   snooze and `--stop`.
 
+### Step 5: session-only chat history
+
+- `Assistant` keeps the last 6 docs/general exchanges (at most 6,000 characters) in memory
+  only: never on disk, gone at exit or on `/new`. One-shot `jarvis chat "…"` starts fresh.
+- Personal turns and any turn the sensitive-data filter flags are never kept. `[n]` markers
+  are stripped from stored answers.
+- Docs calls get docs and general history; general calls get general history only, so nothing
+  from your notes reaches a general call.
+- Router: a follow-up ("why?", "what about …", "explain that", short questions with
+  "it/that") keeps the previous mode. Personal and docs rules still win.
+- A test runs a real chat session and checks no file under the data dir contains the
+  conversation.
+
 ## Known limits
 
-- Chat turns are independent (no history) until step 5.
 - The offline fake provider has no general knowledge, and without a classifier only explicit
   phrasing routes to docs.
 - The test fixtures are synthetic student-style documents (a circular, a scholarship page, an

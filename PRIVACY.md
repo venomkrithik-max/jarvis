@@ -4,7 +4,7 @@ Jarvis is a personal tool that runs on your Mac. It has no server, no account, n
 no telemetry (Chroma's own telemetry is switched off in code). This page lists everything that
 can leave the machine, and everything Jarvis keeps on disk.
 
-_Last checked against the code: 2026-11-18 (step 3). Update this file whenever a change adds or
+_Last checked against the code: 2026-11-18 (step 5). Update this file whenever a change adds or
 removes an outbound path._
 
 ## What leaves your Mac
@@ -15,8 +15,8 @@ The one routine outbound channel. With the default `fake` provider, nothing is s
 
 | What you're doing | What is sent to Google |
 |---|---|
-| Questions about your notes (docs mode, `jarvis ask`) | Your question; a system prompt with today's date and time (IST); the passages from your notes folder retrieved for the question (text, title, file path, URL, page); tool calls and their results ("reminder saved") |
-| General questions (`--mode general`, `/general`, or the fallback after a docs miss) | The question and today's date only. No notes, no memory |
+| Questions about your notes (docs mode, `jarvis ask`) | Your question; a system prompt with today's date and time (IST); the passages from your notes folder retrieved for the question (text, title, file path, URL, page); tool calls and their results ("reminder saved"); in `jarvis chat`/`voice`, the last few docs and general questions and answers from the same session |
+| General questions (`--mode general`, `/general`, or the fallback after a docs miss) | The question, today's date and, in `jarvis chat`/`voice`, the last few *general* questions and answers from the same session. No notes, no memory |
 | The router, for a question its rules can't place | The question text only |
 | Personal mode (reminders, notes, tasks, `jarvis daily`) | **Nothing.** Personal mode never calls the LLM |
 | Voice | The transcript of what you said, under the same rules as typed text. Audio never leaves the Mac |
@@ -89,7 +89,9 @@ Everything is under `data/` in the project folder (gitignored), unless noted.
 | `.env` | Settings only (no secrets) |
 | Keychain | The Gemini API key |
 
-Conversations are not saved: each chat turn stands alone and nothing is written to disk.
+Conversations are not saved. In `jarvis chat` and `jarvis voice`, the last few docs/general
+exchanges are kept in memory for follow-ups and are gone when you quit (or type `/new`).
+Personal-mode turns and anything the sensitive-data filter flags are never kept.
 Delete saved notes with `jarvis memory delete ID` or `jarvis memory clear`. Remove everything
 Jarvis made by deleting `data/` (keep your notes folder if it lives there) and running
 `jarvis key clear`.

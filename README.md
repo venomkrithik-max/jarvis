@@ -73,6 +73,15 @@ Every reply starts with its mode:
   `[docs -> general]`. A general answer is never presented as cited.
 - **In chat:** `/docs <text>` searches your notes, and `/general <text>` asks for a general
   answer. Either command on its own re-asks your previous question.
+- **Follow-ups:** within one `jarvis chat` or `jarvis voice` session, Jarvis remembers the
+  last few docs/general exchanges. "Why?", "what about the late fee?" or "explain that"
+  continue in the same mode, and `/new` forgets the conversation.
+  - The history lives in memory only: never written to disk, gone when you quit. One-shot
+    `jarvis chat "…"` calls always start fresh.
+  - Personal-mode turns (reminders, notes, tasks) are never kept, and neither is anything the
+    sensitive-data filter flags.
+  - General answers only see earlier general turns, so nothing from your notes reaches a
+    general call.
 - **"Notes" has two meanings:** saved notes from "note that ..." (personal mode, stored in
   `data/memory.json`), and your notes folder (docs mode). "Show my notes" lists the saved
   ones; "what do my notes say about X" searches the folder.

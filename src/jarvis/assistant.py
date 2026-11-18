@@ -8,6 +8,15 @@
 Fallback: when docs mode finds nothing, the reply says so and adds a labelled general answer
 (shown as `[docs -> general]`). An ungrounded docs answer is already labelled and is returned
 as is. A general answer is never presented as cited.
+
+Session history (for follow-ups): the last MAX_TURNS_KEPT docs/general exchanges, held in this
+object only. It is never written to disk and is gone when the session ends (or on
+clear_history / `/new`).
+- Personal-mode turns are never recorded, and neither is any turn where the sensitive-data
+  filter flags the question or the answer.
+- Citation markers are stripped from stored answers.
+- Docs mode sees docs and general turns. General mode sees general turns only, so a general
+  call never carries text from the user's notes.
 """
 
 from __future__ import annotations
@@ -22,7 +31,18 @@ from jarvis.personal import PersonalAssistant
 from jarvis.prompts import GENERAL_LABEL, GENERAL_SYSTEM_PROMPT, NOT_FOUND
 from jarvis.rag.citations import Citation, cited_numbers, strip_markers
 from jarvis.router import Classifier, Mode, Route, route
+from jarvis.sensitive import find_sensitive
 from jarvis.tools.base import ToolRegistry
+
+MAX_TURNS_KEPT = 6
+MAX_HISTORY_CHARS = 6000
+
+
+@dataclass
+class Turn:
+    mode: Mode
+    question: str
+    answer: str
 
 
 @dataclass
@@ -62,24 +82,56 @@ class Assistant:
         self.confirm = confirm
         self.classifier = classifier
         self.agent = Agent(llm, docs_tools, clock, max_turns=max_turns, confirm=confirm)
+        self.history: list[Turn] = []
+
+    # ---- session history ----------------------------------------------------------------------
+
+    def clear_history(self) -> None:
+        self.history.clear()
+
+    def _remember(self, question: str, reply: Reply) -> None:
+        if reply.mode is Mode.PERSONAL:
+            return
+        answer = strip_markers(reply.text, set(cited_numbers(reply.text))).strip()
+        if find_sensitive(question) or find_sensitive(answer):
+            return
+        self.history.append(Turn(reply.mode, question, answer))
+        del self.history[:-MAX_TURNS_KEPT]
+        while (
+            len(self.history) > 1
+            and sum(len(t.question) + len(t.answer) for t in self.history) > MAX_HISTORY_CHARS
+        ):
+            self.history.pop(0)
+
+    def _history(self, mode: Mode) -> list[Message]:
+        turns = [t for t in self.history if mode is Mode.DOCS or t.mode is Mode.GENERAL]
+        return [m for t in turns for m in (Message("user", t.question),
+                                           Message("assistant", t.answer))]  # fmt: skip
 
     def general_answer(self, question: str) -> str:
-        """No tools, no memory: only the question (and today's date) is sent."""
+        """No tools, no memory: the question, today's date and earlier *general* turns only."""
         now = self.clock.now()
         system = f"{GENERAL_SYSTEM_PROMPT}\n\nToday is {now:%A %d %B %Y}."
-        text = self.llm.chat(system, [Message("user", question)], []).text.strip()
+        messages = [*self._history(Mode.GENERAL), Message("user", question)]
+        text = self.llm.chat(system, messages, []).text.strip()
         text = strip_markers(text, set(cited_numbers(text))).strip()
         return f"{GENERAL_LABEL}\n{text}"
 
     def ask(self, question: str, mode: Mode | None = None) -> Reply:
-        r = route(question, classifier=self.classifier, force=mode)
+        reply = self._ask(question, mode)
+        self._remember(question, reply)
+        return reply
+
+    def _ask(self, question: str, mode: Mode | None) -> Reply:
+        previous = self.history[-1].mode if self.history else None
+        r = route(question, classifier=self.classifier, force=mode, previous=previous)
         if r.mode is Mode.PERSONAL:
             p = self.personal.handle(question, self.confirm)
             return Reply(Mode.PERSONAL, p.text, r, trace=p.trace, stop_reason="personal")
         if r.mode is Mode.GENERAL:
             return Reply(Mode.GENERAL, self.general_answer(question), r, stop_reason="general")
 
-        res = self.agent.run(question)
+        res = self.agent.run(question, history=self._history(Mode.DOCS))
         reply = Reply(Mode.DOCS, res.text, r, res.citations, res.sources, res.trace,
                       res.stop_reason)  # fmt: skip
         if res.stop_reason != "not_found":

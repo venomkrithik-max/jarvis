@@ -142,6 +142,7 @@ def print_reply(reply, trace: bool = False) -> None:
 CHAT_HELP = """Type a question. Commands:
   /docs <text>      search your notes for <text> (cited); /docs alone re-asks the last question
   /general <text>   ask <text> as a general answer (not from your notes); /general alone re-asks
+  /new              forget this conversation (follow-ups start fresh)
   /help             this help
   quit              leave (also: exit, q, Ctrl-D)"""
 QUIT_WORDS = {"quit", "exit", "q", "bye jarvis"}
@@ -164,6 +165,11 @@ def chat_loop(assistant, trace: bool = False) -> int:
             return 0
         if line == "/help":
             print(CHAT_HELP)
+            continue
+        if line == "/new":
+            assistant.clear_history()
+            last = ""
+            print("Started a new conversation.")
             continue
         mode = None
         for command, forced in (("/general", Mode.GENERAL), ("/docs", Mode.DOCS)):

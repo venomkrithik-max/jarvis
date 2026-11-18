@@ -25,9 +25,11 @@ later._
 3. **Small talk:** goes to general.
 4. **Docs rules:** a reference to the user's own files: "in/from/according to my notes",
    "my notes say", "what did I write about", "search my documents for", "do I have notes on".
-5. **LLM classifier** (only with a real provider): it gets the question only and may answer
+5. **Follow-up** (within a session): a follow-up opener ("why", "what about", "explain
+   that") or a short question leaning on "it/that/them" keeps the previous turn's mode.
+6. **LLM classifier** (only with a real provider): it gets the question only and may answer
    `docs` or `general`. Anything invalid or failing falls through.
-6. **Default:** general.
+7. **Default:** general.
 
 "Notes" is ambiguous on purpose. Saved notes (`data/memory.json`) are personal: list or search
 them with "show my notes" or "what did I note about". The notes folder is docs: "what do my
@@ -104,8 +106,11 @@ The reply always shows its mode. `--trace` shows the router stage and reason.
    `morning.py`).
 4. ~~**Repeating reminders and snooze:** "every weekday", "snooze 10 minutes".~~ Done
    (`repeat.py`, `snooze.py`).
-5. **Session-only chat history for follow-ups:** in memory only, never saved, never containing
-   personal-mode data.
+5. ~~**Session-only chat history for follow-ups:** in memory only, never saved, never
+   containing personal-mode data.~~ Done.
+   - `Assistant.history`: the last 6 docs/general turns, at most 6,000 characters.
+   - Personal turns and sensitive turns are skipped, and markers are stripped.
+   - General calls see general turns only. `/new` clears the history.
 6. **Merge duplicate notes; voice speaks only prose:** lists, URLs and code are skipped.
 7. ~~**`nanogpt/`:** CPU-only tokenizer, dataset prep, a small GPT (10-30M params), a training
    loop with checkpoint/resume, `sample.py`, a smoke run and tests.~~ Done: `nanogpt/tinygpt`,

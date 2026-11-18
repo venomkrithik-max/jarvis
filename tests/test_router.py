@@ -123,3 +123,37 @@ def test_snooze_is_personal(q):
 
 def test_snooze_word_in_a_question_is_not_personal():
     assert route("what is snooze mode on an alarm clock?").mode is Mode.GENERAL
+
+
+# ---- step 5: follow-ups keep the previous mode ----------------------------------------------
+
+FOLLOW_UPS = ["why?", "what about the late fee?", "and the second one?", "explain that",
+              "tell me more", "how so?", "what does that mean?", "is it free?"]  # fmt: skip
+
+
+@pytest.mark.parametrize("q", FOLLOW_UPS)
+def test_follow_ups_keep_the_previous_mode(q):
+    from jarvis.router import is_follow_up
+
+    assert is_follow_up(q)
+    r = route(q, previous=Mode.DOCS)
+    assert (r.mode, r.stage) == (Mode.DOCS, "follow-up")
+    assert route(q, previous=Mode.GENERAL).mode is Mode.GENERAL
+    assert route(q).mode is Mode.GENERAL  # no previous turn: the normal rules
+
+
+@pytest.mark.parametrize("q", ["What is recursion?", "how do SSDs store data in flash cells?",
+                               "write a haiku about Bengaluru rain"])  # fmt: skip
+def test_new_topics_are_not_follow_ups(q):
+    from jarvis.router import is_follow_up
+
+    assert not is_follow_up(q)
+    assert route(q, previous=Mode.DOCS).mode is Mode.GENERAL
+
+
+def test_personal_and_docs_rules_beat_follow_up():
+    assert (
+        route("remind me to call it in tomorrow at 6pm", previous=Mode.DOCS).mode is Mode.PERSONAL
+    )
+    assert route("and what do my notes say about it?", previous=Mode.GENERAL).mode is Mode.DOCS
+    assert route("thanks!", previous=Mode.DOCS).mode is Mode.GENERAL  # small talk
