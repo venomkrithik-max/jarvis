@@ -40,12 +40,7 @@ def test_search_then_cited_answer(make_agent):
     assert (res.stop_reason, res.turns) == ("answer", 2)
     assert [c.n for c in res.citations] == [1]
     assert res.citations[0].source == "sample_circular.txt"
-    assert {t.name for t in llm.calls[0].tools} == {
-        "search_docs",
-        "check_eligibility",
-        "deadline_tracker",
-        "set_reminder",
-    }
+    assert {t.name for t in llm.calls[0].tools} == {"search_docs", "set_reminder"}
     last = llm.calls[1].messages[-1]
     assert last.role == "tool" and last.name == "search_docs"
     assert last.tool_call_id == llm.calls[1].messages[-2].tool_calls[0].id
@@ -315,17 +310,17 @@ def test_parallel_calls_share_one_citation_ledger(make_agent):
                 tool_calls=[
                     tool_call("search_docs", query="examination fee").tool_calls[0],
                     tool_call("search_docs", query="examination fee").tool_calls[0],
-                    tool_call("deadline_tracker").tool_calls[0],
+                    tool_call("search_docs", query="internship stipend").tool_calls[0],
                 ]
             ),
             LLMResponse(text="Done [1]."),
         ]
     )
     res = agent.run("q")
-    first, second, deadlines = tool_results(llm, 1)
+    first, second, third = tool_results(llm, 1)
     assert [r["n"] for r in first["results"]] == [r["n"] for r in second["results"]]
     assert len({c.n for c in res.sources}) == len(res.sources)
-    assert deadlines["deadlines"]
+    assert third["results"]
 
 
 def test_offline_default_fake_answers_with_citations(make_agent):
@@ -334,10 +329,3 @@ def test_offline_default_fake_answers_with_citations(make_agent):
     assert res.stop_reason == "answer"
     assert "Rs 500" in res.text
     assert res.citations[0].source == "sample_circular.txt"
-
-
-def test_offline_default_fake_eligibility(make_agent):
-    agent, _ = make_agent()
-    res = agent.run("Am I eligible for the Example Merit Scholarship?")
-    assert res.stop_reason == "answer" and res.trace[0].name == "check_eligibility"
-    assert {c.source for c in res.citations} == {"sample_scholarship.html"}

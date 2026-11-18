@@ -3,10 +3,7 @@ import pytest
 from jarvis.llm.base import LLMResponse, Message, ToolSpec
 from jarvis.llm.fake import FakeProvider, ScriptExhaustedError, tool_call
 
-SPECS = [
-    ToolSpec(n, "d", {"type": "object"})
-    for n in ["search_docs", "check_eligibility", "deadline_tracker", "set_reminder"]
-]
+SPECS = [ToolSpec(n, "d", {"type": "object"}) for n in ["search_docs", "set_reminder"]]
 
 
 def test_script_is_replayed_in_order_and_calls_are_recorded():
@@ -44,9 +41,7 @@ def test_callable_steps_see_the_conversation():
 @pytest.mark.parametrize(
     ("question", "tool"),
     [
-        ("Am I eligible for the merit scholarship?", "check_eligibility"),
-        ("What deadlines are coming up?", "deadline_tracker"),
-        ("What is the last date for the exam fee?", "deadline_tracker"),
+        ("What is the last date for the exam fee?", "search_docs"),
         ("Tell me about the internship stipend", "search_docs"),
         ("Remind me to pay the exam fee on 2026-11-19", "set_reminder"),
     ],

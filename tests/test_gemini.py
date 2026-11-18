@@ -282,7 +282,7 @@ def test_agent_runs_end_to_end_on_mocked_gemini(tools, clock, profile_path):
     assert second["contents"][1]["parts"] == [call]
     assert "today: 2026-11-15" in second["systemInstruction"]["parts"][0]["text"]
     declared = {d["name"] for d in second["tools"][0]["functionDeclarations"]}
-    assert declared == {"search_docs", "check_eligibility", "deadline_tracker", "set_reminder"}
+    assert declared == {"search_docs", "set_reminder"}
 
 
 # ---- live (opt-in) --------------------------------------------------------------------------

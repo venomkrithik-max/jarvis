@@ -10,8 +10,6 @@ REMINDER = {"text": "Pay exam fee", "due": "2026-11-18"}
     ("name", "effect", "args", "expected"),
     [
         ("search_docs", Effect.READ, {"query": "x"}, Decision.SAFE),
-        ("check_eligibility", Effect.READ, {"scheme": "x"}, Decision.SAFE),
-        ("deadline_tracker", Effect.READ, {}, Decision.SAFE),
         ("set_reminder", Effect.LOCAL_WRITE, REMINDER, Decision.ASK),
         # anything that leaves the machine, or is unknown, is blocked
         ("upload_file", Effect.EXTERNAL, {}, Decision.BLOCK),

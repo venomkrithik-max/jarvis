@@ -62,8 +62,8 @@ CONFIRM_SCHEMA = {
 INSTRUCTIONS = """Jarvis answers questions for engineering students in StateX (VTU-affiliated \
 colleges) about scholarships, university circulars and opportunities, using locally indexed \
 documents. Cite results with the `citations` each tool returns (title, URL, page). \
-check_eligibility only covers criteria found in the document. Jarvis cannot submit applications, \
-pay fees or send messages; set_reminder only writes a local reminder file."""
+Jarvis cannot submit applications, pay fees or send messages; set_reminder only writes a local \
+reminder file."""
 
 
 class ConfirmationTokens:
@@ -261,7 +261,6 @@ def build_server(
 def build_from_settings(settings) -> Server:
     """Wire real dependencies. Blocking (loads the index, warms the CPU embedder)."""
     from jarvis.clock import SystemClock
-    from jarvis.llm import get_provider
     from jarvis.rag.embeddings import get_embedder
     from jarvis.rag.store import VectorStore
     from jarvis.tools import create_tools
@@ -284,8 +283,6 @@ def build_from_settings(settings) -> Server:
     tools = create_tools(
         store,
         SystemClock(),
-        get_provider(settings.llm_provider),
-        profile_path=settings.profile_path,
         reminders_path=settings.reminders_path,
         max_distance=settings.max_distance,
     )

@@ -58,10 +58,10 @@ def answer(action="accept", confirm=True, log=None):
 # ---- listing --------------------------------------------------------------------------------
 
 
-async def test_lists_the_four_tools_with_schemas_from_toolspec(tools):
+async def test_lists_the_tools_with_schemas_from_toolspec(tools):
     async with Client(build_server(tools)) as client:
         listed = {t.name: t for t in (await client.list_tools()).tools}
-    assert set(listed) == {"search_docs", "check_eligibility", "deadline_tracker", "set_reminder"}
+    assert set(listed) == {"search_docs", "set_reminder"}
     for tool in tools:
         assert listed[tool.name].input_schema == tool.spec.parameters
         assert listed[tool.name].description == tool.spec.description
@@ -111,30 +111,6 @@ async def test_pdf_citations_have_page_numbers(tools):
             "page": 2,
         }
     ]
-
-
-async def test_check_eligibility(tools):
-    data = payload(
-        await call(
-            build_server(tools), "check_eligibility", {"scheme": "Example Merit Scholarship"}
-        )
-    )
-    assert data["verdict"] == "meets_listed_criteria"
-    cited = {c["n"]: c for c in data["citations"]}
-    assert all(
-        cited[r["cite"]]["url"] == "https://example.org/scholarships/merit-2026"
-        for r in data["reasons"]
-    )
-
-
-async def test_deadline_tracker(tools):
-    data = payload(await call(build_server(tools), "deadline_tracker", {}))
-    assert [d["date"] for d in data["deadlines"]][:2] == ["2026-11-20", "2026-11-27"]
-    assert {c["source"] for c in data["citations"]} == {
-        "sample_circular.txt",
-        "sample_scholarship.html",
-        "sample_internship.pdf",
-    }
 
 
 # ---- set_reminder and confirmation ----------------------------------------------------------
@@ -271,12 +247,10 @@ async def test_tool_failure_is_a_message_not_a_traceback(tools):
     assert "in the past" in error_text(res)
 
 
-async def test_no_relevant_chunks(indexed_store, clock, profile_path, tmp_path):
+async def test_no_relevant_chunks(indexed_store, clock, tmp_path):
     strict = create_tools(
         indexed_store,
         clock,
-        None,
-        profile_path=profile_path,
         reminders_path=tmp_path / "r.json",
         max_distance=0.5,
     )
@@ -284,8 +258,6 @@ async def test_no_relevant_chunks(indexed_store, clock, profile_path, tmp_path):
     nonsense = "quantum chromodynamics lattice gauge"
     text = error_text(await call(server, "search_docs", {"query": nonsense}))
     assert "No relevant documents" in text and nonsense in text
-    text = error_text(await call(server, "check_eligibility", {"scheme": nonsense}))
-    assert "No indexed document" in text
 
 
 async def test_no_fetch_tool_is_ever_exposed(tools):
@@ -327,7 +299,7 @@ async def test_jarvis_mcp_console_script_over_stdio(raw_dir, tmp_path):
     async with Client(params) as client:
         names = {t.name for t in (await client.list_tools()).tools}
         res = await client.call_tool("search_docs", {"query": "examination fee", "k": 1})
-    assert names == {"search_docs", "check_eligibility", "deadline_tracker", "set_reminder"}
+    assert names == {"search_docs", "set_reminder"}
     assert payload(res)["citations"][0]["source"] == "sample_circular.txt"
 
 

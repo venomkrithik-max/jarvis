@@ -62,11 +62,9 @@ def test_registry_refuses_external_tools_and_duplicates():
         ToolRegistry([_tool("a", Effect.READ), _tool("a", Effect.READ)])
 
 
-def test_create_tools_exposes_exactly_the_four_tools(tools):
+def test_create_tools_exposes_exactly_search_and_reminder(tools):
     assert {t.name: t.effect for t in tools} == {
         "search_docs": Effect.READ,
-        "check_eligibility": Effect.READ,
-        "deadline_tracker": Effect.READ,
         "set_reminder": Effect.LOCAL_WRITE,
     }
     assert [s.name for s in tools.specs()] == [t.name for t in tools]
@@ -80,26 +78,16 @@ def test_every_parameter_is_described_for_mcp_clients(tools):
             assert schema.get("description"), f"{tool.name}.{prop} has no description"
 
 
-def test_nothing_relevant_is_flagged_not_silently_empty(
-    indexed_store, clock, profile_path, tmp_path
-):
+def test_nothing_relevant_is_flagged_not_silently_empty(indexed_store, clock, tmp_path):
     from jarvis.tools import create_tools
     from tests.helpers import run_tool
 
     strict = create_tools(
         indexed_store,
         clock,
-        None,
-        profile_path=profile_path,
         reminders_path=tmp_path / "r.json",
         max_distance=0.5,
     )
     query = "quantum chromodynamics lattice gauge"
     out, ctx = run_tool(strict, "search_docs", query=query)
     assert out["found"] is False and query in out["message"] and len(ctx.ledger) == 0
-    out, _ = run_tool(strict, "check_eligibility", scheme=query)
-    assert out["found"] is False and out["verdict"] == "unknown"
-    out, _ = run_tool(strict, "deadline_tracker", query=query)
-    assert out["found"] is False and "No documents" in out["message"]
-    out, _ = run_tool(strict, "check_eligibility", scheme="x", source="nope.pdf")
-    assert out["found"] is False

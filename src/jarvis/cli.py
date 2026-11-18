@@ -108,8 +108,7 @@ def build_assistant(settings: Settings, confirm):
     clock = SystemClock()
     llm = get_provider(settings.llm_provider)
     tools = create_tools(
-        _store(settings), clock, llm,
-        profile_path=settings.profile_path, reminders_path=settings.reminders_path,
+        _store(settings), clock, reminders_path=settings.reminders_path,
         max_distance=settings.max_distance,
     )  # fmt: skip
     personal = PersonalAssistant(

@@ -92,7 +92,6 @@ from datetime import datetime  # noqa: E402
 
 from jarvis.clock import IST, FixedClock  # noqa: E402
 from jarvis.ingest.pipeline import ingest_dir  # noqa: E402
-from jarvis.llm.fake import FakeProvider  # noqa: E402
 from jarvis.tools import create_tools  # noqa: E402
 
 PROFILE = {
@@ -125,13 +124,11 @@ def indexed_store(raw_dir, store):
 
 
 @pytest.fixture
-def make_tools(indexed_store, profile_path, tmp_path):
-    def _make(clock, llm=None, profile=profile_path):
+def make_tools(indexed_store, tmp_path):
+    def _make(clock):
         return create_tools(
             indexed_store,
             clock,
-            llm or FakeProvider(),
-            profile_path=profile,
             reminders_path=tmp_path / "reminders.json",
             max_distance=None,  # hash embedder distances aren't calibrated
         )

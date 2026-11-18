@@ -46,13 +46,3 @@ def test_deterministic():
 def test_invalid_params(size, overlap):
     with pytest.raises(ValueError):
         chunk_text("abc", size, overlap)
-
-
-def test_sentence_split_keeps_rupee_abbreviation():
-    from jarvis.text import split_sentences
-
-    assert split_sentences("Fee is Rs. 500 per paper. Pay by 20 Nov.\nNext line") == [
-        "Fee is Rs. 500 per paper.",
-        "Pay by 20 Nov.",
-        "Next line",
-    ]

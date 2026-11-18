@@ -132,12 +132,8 @@ class FakeProvider:
     @staticmethod
     def _route(question: str, names: set[str]) -> LLMResponse:
         q = question.lower()
-        if "check_eligibility" in names and re.search(r"eligib|qualify|can i apply", q):
-            return tool_call("check_eligibility", scheme=question)
         if "set_reminder" in names and "remind" in q and (d := re.search(r"\d{4}-\d{2}-\d{2}", q)):
             return tool_call("set_reminder", text=question, due=d.group(0))
-        if "deadline_tracker" in names and re.search(r"deadline|\bdue\b|last date|upcoming", q):
-            return tool_call("deadline_tracker")  # no topic: scan everything
         if "search_docs" in names:
             return tool_call("search_docs", query=question)
         return LLMResponse(text=NOT_FOUND)
