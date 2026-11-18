@@ -59,11 +59,9 @@ CONFIRM_SCHEMA = {
     "required": [CONFIRM_KEY],
 }
 
-INSTRUCTIONS = """Jarvis answers questions for engineering students in StateX (VTU-affiliated \
-colleges) about scholarships, university circulars and opportunities, using locally indexed \
-documents. Cite results with the `citations` each tool returns (title, URL, page). \
-Jarvis cannot submit applications, pay fees or send messages; set_reminder only writes a local \
-reminder file."""
+INSTRUCTIONS = """Jarvis searches the user's own notes and documents, indexed locally on their \
+machine. Cite results with the `citations` each tool returns (title, URL, page). Jarvis cannot \
+send messages, submit forms or pay for anything; set_reminder only writes a local reminder file."""
 
 
 class ConfirmationTokens:
@@ -248,7 +246,7 @@ def build_server(
     return Server(
         "jarvis",
         version=__version__,
-        title="Jarvis Student Ops Copilot",
+        title="Jarvis",
         instructions=INSTRUCTIONS,
         on_list_tools=list_tools,
         on_call_tool=call_tool,

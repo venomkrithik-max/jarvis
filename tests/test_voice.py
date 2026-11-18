@@ -142,9 +142,7 @@ def test_is_yes(text, yes):
 
 
 def test_speakable_drops_markers_and_mode_tags():
-    assert speakable("[student] Fee due 20 Nov [1][2]. Late fee [3].") == (
-        "Fee due 20 Nov. Late fee."
-    )
+    assert speakable("[docs] Fee due 20 Nov [1][2]. Late fee [3].") == ("Fee due 20 Nov. Late fee.")
     assert speakable("x" * 2000).endswith("The rest is on screen.")
 
 
@@ -155,15 +153,23 @@ def test_transcriber_never_downloads_a_missing_model(tmp_path):
 
 
 def test_transcriber_uses_cpu_settings_and_the_vocabulary_hint():
-    from jarvis.voice import VOCAB_HINT
-
     class FakeModel:
         def transcribe(self, audio, **kw):
             self.kw = kw
-            return iter([type("Seg", (), {"text": " AICTE Pragati "})()]), None
+            return iter([type("Seg", (), {"text": " Veritas checkpoint "})()]), None
 
     t = WhisperTranscriber.__new__(WhisperTranscriber)
-    t.model = FakeModel()
-    assert t.transcribe(SPEECH) == "AICTE Pragati"
-    assert t.model.kw["initial_prompt"] == VOCAB_HINT and "Pragati" in VOCAB_HINT
+    t.model, t.vocab = FakeModel(), "Jarvis, Veritas."
+    assert t.transcribe(SPEECH) == "Veritas checkpoint"
+    assert t.model.kw["initial_prompt"] == "Jarvis, Veritas."
     assert t.model.kw["language"] == "en"
+
+
+def test_vocabulary_hint_is_a_setting_with_a_neutral_default(monkeypatch):
+    from jarvis.config import Settings
+    from jarvis.voice import DEFAULT_VOCAB
+
+    monkeypatch.delenv("JARVIS_VOICE_VOCAB", raising=False)
+    assert Settings.from_env().voice_vocab == DEFAULT_VOCAB == "Jarvis."
+    monkeypatch.setenv("JARVIS_VOICE_VOCAB", "Jarvis, Veritas, nanoGPT.")
+    assert Settings.from_env().voice_vocab == "Jarvis, Veritas, nanoGPT."

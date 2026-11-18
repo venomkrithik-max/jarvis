@@ -1,5 +1,5 @@
-"""Assistant: routes each question, shows the mode, applies the general-mode label and the
-no-guessing fallback for deadline/fee/eligibility/amount/date questions."""
+"""Assistant: routes each question, shows the mode, applies the general-mode label, and adds a
+labelled general answer when the docs come up empty."""
 
 import pytest
 
@@ -26,13 +26,13 @@ def make_assistant(tools, clock, tmp_path):
     return _make
 
 
-def test_student_question_is_answered_with_citations_and_mode(make_assistant):
+def test_docs_question_is_answered_with_citations_and_mode(make_assistant):
     a, _ = make_assistant([
         tool_call("search_docs", query="examination fee last date"),
         LLMResponse(text="The last date is 20 November 2026 [1]."),
     ])  # fmt: skip
-    r = a.ask("When is the exam fee due?")
-    assert r.mode is Mode.STUDENT and r.render().startswith("[student] ")
+    r = a.ask("according to my notes, when is the exam fee due?")
+    assert r.mode is Mode.DOCS and r.render().startswith("[docs] ")
     assert r.citations[0].source == "sample_circular.txt"
 
 
@@ -47,44 +47,48 @@ def test_general_mode_is_labelled_uncited_and_private(make_assistant):
     assert [m.content for m in call.messages] == ["What is recursion?"]
 
 
-def test_high_stakes_not_found_does_not_guess_and_offers_general(make_assistant):
-    a, llm = make_assistant([
-        tool_call("search_docs", query="pragati last date"),
-        LLMResponse(text=NOT_FOUND),
-    ])  # fmt: skip
-    r = a.ask("When is the last date for the AICTE Pragati scholarship?")
-    assert r.mode is Mode.STUDENT and r.offer_general
-    assert NOT_FOUND in r.text and "scholarships.gov.in" in r.text
-    assert "general answer" in r.text.lower() and GENERAL_LABEL not in r.text
-    assert len(llm.calls) == 2  # no extra general-knowledge call was made
-
-
-def test_high_stakes_ungrounded_guess_is_replaced_by_the_refusal(make_assistant):
-    a, _ = make_assistant([
-        LLMResponse(text="It's usually 31 October."),
-        LLMResponse(text="It's usually 31 October."),
-    ])  # fmt: skip
-    r = a.ask("What is the last date for the hostel fee?")
-    assert "31 October" not in r.text and NOT_FOUND in r.text and r.offer_general
-
-
-def test_other_not_found_gets_an_automatic_labelled_general_answer(make_assistant):
+def test_not_found_in_docs_gets_an_automatic_labelled_general_answer(make_assistant):
     a, llm = make_assistant([
         tool_call("search_docs", query="who runs the merit scholarship"),
         LLMResponse(text=NOT_FOUND),
         LLMResponse(text="Scholarship trusts are usually run by foundations."),
     ])  # fmt: skip
-    r = a.ask("Who runs the Example Merit Scholarship?")
-    assert r.mode is Mode.STUDENT and r.fallback and not r.offer_general
-    assert r.text.startswith(NOT_FOUND)
+    r = a.ask("what do my notes say about who runs the Example Merit Scholarship?")
+    assert r.mode is Mode.DOCS and r.fallback
+    assert r.text.startswith(NOT_FOUND) and r.citations == []
     assert f"{GENERAL_LABEL}\nScholarship trusts" in r.text
-    assert r.render().startswith("[student -> general] ")
-    assert llm.calls[2].tools == []
+    assert r.render().startswith("[docs -> general] ")
+    assert llm.calls[2].tools == []  # the general answer gets no tools
+    assert [m.content for m in llm.calls[2].messages] == [
+        "what do my notes say about who runs the Example Merit Scholarship?"
+    ]
 
 
-def test_forced_general_answers_a_high_stakes_question_when_asked(make_assistant):
+def test_deadline_questions_get_the_same_fallback_no_portal_refusal(make_assistant):
+    a, llm = make_assistant([
+        tool_call("search_docs", query="pragati last date"),
+        LLMResponse(text=NOT_FOUND),
+        LLMResponse(text="It varies by year."),
+    ])  # fmt: skip
+    r = a.ask("according to my notes, when is the last date for the Pragati scholarship?")
+    assert r.fallback and GENERAL_LABEL in r.text and "portal" not in r.text.lower()
+    assert len(llm.calls) == 3
+
+
+def test_ungrounded_docs_answer_stays_labelled_and_uncited(make_assistant):
+    a, llm = make_assistant([
+        LLMResponse(text="It's usually 31 October."),
+        LLMResponse(text="It's usually 31 October."),
+    ])  # fmt: skip
+    r = a.ask("what is in my notes about the hostel fee?")
+    assert r.mode is Mode.DOCS and r.stop_reason == "ungrounded" and not r.fallback
+    assert r.text.startswith(GENERAL_LABEL) and r.citations == []
+    assert len(llm.calls) == 2  # search nudge, then the labelled answer; no extra call
+
+
+def test_forced_general_mode(make_assistant):
     a, _ = make_assistant([LLMResponse(text="Typically in October.")])
-    r = a.ask("When is the last date for the Pragati scholarship?", mode=Mode.GENERAL)
+    r = a.ask("what do my notes say about the Pragati deadline?", mode=Mode.GENERAL)
     assert r.mode is Mode.GENERAL and r.text.startswith(GENERAL_LABEL)
 
 

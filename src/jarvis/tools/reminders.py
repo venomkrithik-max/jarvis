@@ -94,13 +94,13 @@ def make_reminder_tool(store: ReminderStore) -> Tool:
     spec = ToolSpec(
         name="set_reminder",
         description="Save a reminder in the local reminder file on this computer (listed by "
-        "`jarvis due`). Nothing is sent anywhere. Use only when the student asks to be "
-        "reminded; the student is asked to confirm first.",
+        "`jarvis due`). Nothing is sent anywhere. Use only when the user asks to be "
+        "reminded; the user is asked to confirm first.",
         parameters={
             "type": "object",
             "properties": {
                 "text": {"type": "string", "minLength": 1, "maxLength": 500,
-                         "description": "What to remind the student about."},
+                         "description": "What to remind the user about."},
                 "due": {
                     "type": "string",
                     "description": "ISO date/datetime in IST, e.g. 2026-11-20 or 2026-11-20T18:00",

@@ -134,8 +134,8 @@ def print_reply(reply, trace: bool = False) -> None:
 
 
 CHAT_HELP = """Type a question. Commands:
-  /general          ask your previous question again as a general answer
-  /general <text>   ask <text> as a general answer (not from your documents)
+  /docs <text>      search your notes for <text> (cited); /docs alone re-asks the last question
+  /general <text>   ask <text> as a general answer (not from your notes); /general alone re-asks
   /help             this help
   quit              leave (also: exit, q, Ctrl-D)"""
 QUIT_WORDS = {"quit", "exit", "q", "bye jarvis"}
@@ -160,11 +160,13 @@ def chat_loop(assistant, trace: bool = False) -> int:
             print(CHAT_HELP)
             continue
         mode = None
-        if line == "/general" or line.startswith("/general "):
-            line, mode = (line[len("/general") :].strip() or last), Mode.GENERAL
-            if not line:
-                print("Nothing to re-ask yet.")
-                continue
+        for command, forced in (("/general", Mode.GENERAL), ("/docs", Mode.DOCS)):
+            if line == command or line.startswith(command + " "):
+                line, mode = (line[len(command) :].strip() or last), forced
+                break
+        if mode is not None and not line:
+            print("Nothing to re-ask yet.")
+            continue
         try:
             print_reply(assistant.ask(line, mode=mode), trace=trace)
         except ProviderError as exc:  # keep the session alive
@@ -194,7 +196,9 @@ def cmd_voice(args, settings: Settings) -> int:
     )
 
     try:
-        transcriber = WhisperTranscriber(settings.whisper_model, settings.models_dir)
+        transcriber = WhisperTranscriber(
+            settings.whisper_model, settings.models_dir, vocab=settings.voice_vocab
+        )
         session = VoiceSession(SoundDeviceRecorder(), transcriber, SaySpeaker())
         session.assistant = build_assistant(settings, session.confirm)
         session.run()
@@ -397,7 +401,9 @@ def cmd_stats(args, settings: Settings) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="jarvis", description="Student Ops Copilot")
+    parser = argparse.ArgumentParser(
+        prog="jarvis", description="Personal assistant and second brain over your own notes"
+    )
     parser.add_argument("-v", "--verbose", action="store_true")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
@@ -424,7 +430,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("question", nargs="?", help="ask once and exit; omit for an interactive chat")
     p.add_argument("--yes", action="store_true", help="auto-approve tools that need confirmation")
     p.add_argument("--trace", action="store_true", help="show tool calls and safety decisions")
-    p.add_argument("--mode", choices=["student", "general", "personal"],
+    p.add_argument("--mode", choices=["docs", "general", "personal"],
                    help="skip the router and use this mode")  # fmt: skip
     p.set_defaults(func=cmd_chat)
 

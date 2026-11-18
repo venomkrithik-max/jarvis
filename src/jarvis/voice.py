@@ -7,7 +7,7 @@ Saves are confirmed by voice: "yes" confirms, anything else is no.
 
 Privacy: audio is kept in memory only (a NumPy array handed straight to the model). It is never
 written to disk and never sent anywhere; only the transcript may reach the LLM (and only in
-student/general mode; personal mode never calls the LLM).
+docs/general mode; personal mode never calls the LLM).
 
 The speech model is never downloaded implicitly: a missing model is a VoiceSetupError that
 points to `jarvis voice-setup`, which shows the size and asks first.
@@ -35,9 +35,9 @@ SILENCE_LEVEL = 1e-4
 MAX_SPOKEN_CHARS = 600
 # Approximate download sizes of the CTranslate2 conversions (Systran/faster-whisper-*).
 MODEL_SIZES_MB = {"tiny.en": 75, "base.en": 145, "small.en": 485}
-# Domain words Whisper otherwise mishears ("AICTE Pragati" -> "8th Pragathi"). Only a decoding
-# hint for the local model; it contains nothing personal.
-VOCAB_HINT = "VTU, AICTE, Pragati, Saksham, NSP, SSP, CGPA, SGPA, USN, scholarship, circular, DBMS."
+# Words Whisper otherwise mishears. Only a decoding hint for the local model; set your own with
+# JARVIS_VOICE_VOCAB (comma-separated names, project words). Keep personal data out of it.
+DEFAULT_VOCAB = "Jarvis."
 QUIT_WORDS = {"quit", "exit", "stop", "goodbye", "bye", "bye jarvis", "q"}
 MIC_HINT = (
     "I heard only silence. If you didn't see a microphone prompt, allow it: System Settings > "
@@ -72,7 +72,7 @@ def is_yes(text: str) -> bool:
 
 def speakable(text: str) -> str:
     """What `say` should read: no mode tag, no [n] markers, the general label in words."""
-    text = re.sub(r"^\[(?:student|general|personal)(?: -> general)?\]\s*", "", text.strip())
+    text = re.sub(r"^\[(?:docs|general|personal)(?: -> general)?\]\s*", "", text.strip())
     text = text.replace(GENERAL_LABEL, "General answer, not from your documents.")
     text = re.sub(r"\s*\[\d+\]", "", text)
     text = re.sub(r"\s+", " ", text).strip()
@@ -174,7 +174,9 @@ def model_path(model: str, models_dir: Path) -> Path:
 
 
 class WhisperTranscriber:
-    def __init__(self, model: str, models_dir: Path, cpu_threads: int = 4) -> None:
+    def __init__(self, model: str, models_dir: Path, cpu_threads: int = 4,
+                 vocab: str = DEFAULT_VOCAB) -> None:  # fmt: skip
+        self.vocab = vocab
         path = model_path(model, models_dir)
         if not (path / "model.bin").exists():
             size = MODEL_SIZES_MB.get(model)
@@ -196,7 +198,7 @@ class WhisperTranscriber:
     def transcribe(self, audio: np.ndarray) -> str:
         segments, _info = self.model.transcribe(
             audio, language="en", beam_size=1, vad_filter=True,
-            condition_on_previous_text=False, initial_prompt=VOCAB_HINT,
+            condition_on_previous_text=False, initial_prompt=self.vocab or None,
         )  # fmt: skip
         return " ".join(s.text.strip() for s in segments).strip()
 

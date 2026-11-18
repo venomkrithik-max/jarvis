@@ -74,8 +74,8 @@ def extractive_answer(blocks: list[tuple[int, str, str]], question: str) -> str:
         for w in _words(sent) & q:
             df[w] = df.get(w, 0) + 1
     scored = []
-    # Words already in the source title are topic words ("merit scholarship"), not the
-    # answer-bearing ones ("income"), so they count for less.
+    # Words already in the source title are topic words ("transformer paper"), not the
+    # answer-bearing ones ("learning rate"), so they count for less.
     for n, header, sent in sentences:
         score = sum((0.25 if w in header else 1.0) / df[w] for w in _words(sent) & q)
         if score:

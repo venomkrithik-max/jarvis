@@ -15,6 +15,7 @@ def data_dir(tmp_path, monkeypatch, raw_dir):
     monkeypatch.setenv("JARVIS_DATA_DIR", str(data))
     monkeypatch.setenv("JARVIS_EMBEDDER", "hash")
     monkeypatch.setenv("JARVIS_LLM_PROVIDER", "fake")
+    monkeypatch.setenv("JARVIS_MAX_DISTANCE", "2")  # hash embedder distances aren't calibrated
     return data
 
 
@@ -196,11 +197,22 @@ def test_key_left_in_dotenv_warns_and_is_ignored(data_dir, monkeypatch, tmp_path
 
 def test_chat_shows_the_mode_on_every_reply(data_dir, monkeypatch, capsys):
     _tty(monkeypatch, None)
-    cli.main(["chat", "When is the exam fee due?"])
+    cli.main(["ingest"])
+    cli.main(["chat", "according to my notes, when is the exam fee due?"])
     cli.main(["chat", "What is recursion?"])
     cli.main(["chat", "what are my reminders?"])
     lines = [ln for ln in capsys.readouterr().out.splitlines() if ln.startswith("[")]
-    assert [ln.split("]")[0] + "]" for ln in lines[:3]] == ["[student]", "[general]", "[personal]"]
+    assert [ln.split("]")[0] + "]" for ln in lines[:3]] == ["[docs]", "[general]", "[personal]"]
+
+
+def test_chat_mode_flag_accepts_docs_not_student(data_dir, capsys):
+    cli.main(["ingest"])
+    capsys.readouterr()
+    assert cli.main(["chat", "--mode", "docs", "When is the exam fee due?"]) == 0
+    out = capsys.readouterr().out
+    assert out.startswith("[docs] ") and "20 November 2026" in out and "Sources:" in out
+    with pytest.raises(SystemExit):
+        cli.main(["chat", "--mode", "student", "When is the exam fee due?"])
 
 
 def test_chat_general_mode_is_labelled_even_with_the_offline_provider(data_dir, capsys):
@@ -275,13 +287,14 @@ def _session(monkeypatch, lines):
 
 
 def test_interactive_chat_loops_until_quit(data_dir, monkeypatch, capsys):
+    cli.main(["ingest"])
     prompts = _session(monkeypatch, [
-        "When is the exam fee due?", "", "add a task: finish the DBMS record", "y",
+        "/docs When is the exam fee due?", "", "add a task: finish the DBMS record", "y",
         "what are my tasks", "quit", "never reached",
     ])  # fmt: skip
     assert cli.main(["chat"]) == 0
     out = capsys.readouterr().out
-    assert "[student]" in out and "[personal] Task added" in out
+    assert "[docs]" in out and "[personal] Task added" in out
     assert "finish the DBMS record" in out.split("[personal] Your tasks:")[1]
     assert prompts.count("you> ") == 5 and any(p.startswith("Allow add_task") for p in prompts)
 

@@ -1,14 +1,13 @@
 """The front door: route a question, run the right mode, and label the reply with its mode.
 
-- student: the cited agent over data/raw (unchanged rules: citations, nudges, labels).
+- docs: the cited agent over your notes folder (citations, nudges, labels).
 - general: one LLM call with no tools and no personal data; always labelled and
   stripped of [n] markers, so it can never look cited.
 - personal: local handler (personal.py); no LLM call.
 
-Fallback after a student-mode NOT_FOUND (or an ungrounded student answer):
-- deadline / fee / eligibility / amount / date questions: no guessing from model memory. Say it's
-  not in the documents, point to the official portal, and only *offer* a general answer.
-- anything else: automatically add a labelled general answer.
+Fallback: when docs mode finds nothing, the reply says so and adds a labelled general answer
+(shown as `[docs -> general]`). An ungrounded docs answer is already labelled and is returned
+as is. A general answer is never presented as cited.
 """
 
 from __future__ import annotations
@@ -20,9 +19,9 @@ from jarvis.agent.loop import Agent
 from jarvis.clock import Clock
 from jarvis.llm.base import LLMProvider, Message
 from jarvis.personal import PersonalAssistant
-from jarvis.prompts import GENERAL_LABEL, GENERAL_SYSTEM_PROMPT, NOT_FOUND, OFFER_GENERAL
+from jarvis.prompts import GENERAL_LABEL, GENERAL_SYSTEM_PROMPT, NOT_FOUND
 from jarvis.rag.citations import Citation, cited_numbers, strip_markers
-from jarvis.router import Classifier, Mode, Route, is_high_stakes, portal_hint, route
+from jarvis.router import Classifier, Mode, Route, route
 from jarvis.tools.base import ToolRegistry
 
 
@@ -35,8 +34,7 @@ class Reply:
     sources: list[Citation] = field(default_factory=list)
     trace: list[ToolTrace] = field(default_factory=list)
     stop_reason: str = ""
-    fallback: bool = False  # student mode found nothing; a general answer was added
-    offer_general: bool = False  # high-stakes question not in the docs; general only on request
+    fallback: bool = False  # docs mode found nothing; a labelled general answer was added
 
     @property
     def label(self) -> str:
@@ -50,7 +48,7 @@ class Assistant:
     def __init__(
         self,
         llm: LLMProvider,
-        student_tools: ToolRegistry,
+        docs_tools: ToolRegistry,
         personal: PersonalAssistant,
         clock: Clock,
         *,
@@ -63,7 +61,7 @@ class Assistant:
         self.clock = clock
         self.confirm = confirm
         self.classifier = classifier
-        self.agent = Agent(llm, student_tools, clock, max_turns=max_turns, confirm=confirm)
+        self.agent = Agent(llm, docs_tools, clock, max_turns=max_turns, confirm=confirm)
 
     def general_answer(self, question: str) -> str:
         """No tools, no memory: only the question (and today's date) is sent."""
@@ -82,17 +80,10 @@ class Assistant:
             return Reply(Mode.GENERAL, self.general_answer(question), r, stop_reason="general")
 
         res = self.agent.run(question)
-        reply = Reply(Mode.STUDENT, res.text, r, res.citations, res.sources, res.trace,
+        reply = Reply(Mode.DOCS, res.text, r, res.citations, res.sources, res.trace,
                       res.stop_reason)  # fmt: skip
-        if res.stop_reason not in ("not_found", "ungrounded"):
-            return reply
-        if is_high_stakes(question):
-            reply.text = f"{NOT_FOUND} {portal_hint(question)}\n{OFFER_GENERAL}"
-            reply.offer_general = True
-            reply.citations = []
-            return reply
-        if res.stop_reason == "ungrounded":
-            return reply  # already a labelled, uncited answer
+        if res.stop_reason != "not_found":
+            return reply  # cited, unverified (with sources), or ungrounded (already labelled)
         reply.text = f"{NOT_FOUND}\n\n{self.general_answer(question)}"
         reply.fallback = True
         return reply

@@ -1,13 +1,17 @@
-"""Route each question to student, general or personal mode.
+"""Route each question to docs, general or personal mode.
 
 Stage 1 is pure rules (free, deterministic, unit-tested):
   - personal needs *action phrasing* ("remind me to", "add a task", "note that", "what are my
     tasks"); a bare keyword like "remember" or "task" is not enough;
   - small talk goes to general;
-  - student keywords and high-stakes words (deadline, fee, eligibility, amount...) go to the
-    documents, so those are never answered from model memory by default.
-Stage 2, for anything left, is an optional classifier (e.g. the LLM) that may pick student or
+  - docs needs a reference to the user's own notes or files ("in my notes", "what did I write
+    about", "search my documents for").
+Stage 2, for anything left, is an optional classifier (e.g. the LLM) that may pick docs or
 general only. If it's missing or fails, the default is general.
+
+"Notes" is ambiguous: saved notes (memory.json, personal mode) vs the notes folder (docs mode).
+Listing or searching saved notes ("show my notes", "what did I note about") is personal; asking
+what the notes *say* or looking *in* them is docs.
 """
 
 from __future__ import annotations
@@ -22,7 +26,7 @@ from jarvis.llm.base import LLMProvider, Message
 
 
 class Mode(StrEnum):
-    STUDENT = "student"
+    DOCS = "docs"
     GENERAL = "general"
     PERSONAL = "personal"
 
@@ -61,24 +65,15 @@ _SMALL_TALK = re.compile(
     r"(?:\s+(?:jarvis|there|so much|a lot|again))?[\s!.?,]*$",
     re.I,
 )
-_STUDENT = re.compile(
-    r"\b(?:scholarships?|circulars?|vtu|aicte|nsp|ssp|exams?|examinations?|semesters?|sem|"
-    r"cgpa|sgpa|internships?|hall\s+tickets?|revaluation|backlogs?|admissions?|pragati|"
-    r"saksham|syllabus|usn|affiliated|principal)\b",
+_FILES = r"(?:notes|files|docs|documents|pdfs|papers|journal|vault|second\s+brain)"
+_DOCS = re.compile(
+    rf"\b(?:in|from|according\s+to|based\s+on|search|check|look\s+(?:in|through)|across)\s+"
+    rf"my\s+{_FILES}\b"
+    rf"|\bmy\s+{_FILES}\s+(?:say|said|mention|mentions|have|about|on)\b"
+    rf"|\bwhat\s+(?:did|have)\s+i\s+(?:write|written|wrote|read)\s+(?:about|on|regarding)\b"
+    rf"|\b(?:do|did)\s+i\s+have\s+(?:any\s+)?{_FILES}\s+(?:on|about)\b",
     re.I,
 )
-_HIGH_STAKES = re.compile(
-    r"\b(?:deadlines?|last\s+date|due\s+date|exam\s+date|apply\s+by|fees?|fine|eligib\w*|"
-    r"qualify|stipend|income\s+limit|cut-?off|amount|how\s+much\s+(?:money|is\s+the|does\s+the)"
-    r"|when\s+is\s+the\s+\w+\s+(?:fee|exam|deadline)|due)\b",
-    re.I,
-)
-
-
-def is_high_stakes(question: str) -> bool:
-    """Deadline, fee, eligibility, amount or date questions: never answered from model memory
-    unless the student explicitly asks for a general answer."""
-    return bool(_HIGH_STAKES.search(question))
 
 
 def personal_intent(question: str) -> str | None:
@@ -96,25 +91,24 @@ def route(question: str, *, classifier: Classifier | None = None, force: Mode | 
         return Route(Mode.PERSONAL, why, "rule")
     if _SMALL_TALK.match(question):
         return Route(Mode.GENERAL, "small talk", "rule")
-    if m := _STUDENT.search(question):
-        return Route(Mode.STUDENT, f"student keyword {m.group(0)!r}", "rule")
-    if m := _HIGH_STAKES.search(question):
-        return Route(Mode.STUDENT, f"deadline/fee/eligibility wording {m.group(0)!r}", "rule")
+    if m := _DOCS.search(question):
+        return Route(Mode.DOCS, f"refers to your files ({m.group(0)!r})", "rule")
     if classifier is not None:
         try:
             picked = classifier(question)
         except Exception:  # a flaky classifier must not break routing
             picked = None
-        if picked in (Mode.STUDENT, Mode.GENERAL):
+        if picked in (Mode.DOCS, Mode.GENERAL):
             return Route(picked, "classifier", "classifier")
-    return Route(Mode.GENERAL, "no student or personal signal", "default")
+    return Route(Mode.GENERAL, "no docs or personal signal", "default")
 
 
 _CLASSIFY_SYSTEM = (
-    "Classify the user's message for a student assistant. Reply with JSON only: "
-    '{"mode": "student"} if it is about Indian university/college admin (VTU circulars, exams, '
-    'fees, scholarships, internships, eligibility), else {"mode": "general"}. '
-    f"Allowed values: {json.dumps(['student', 'general'])}."
+    "Classify the user's message for a personal assistant that can search the user's own "
+    'notes and files. Reply with JSON only: {"mode": "docs"} if answering needs the user\'s '
+    "own notes, documents, projects or things they wrote, saved or read; "
+    '{"mode": "general"} for general knowledge, writing help or chat. '
+    f"Allowed values: {json.dumps(['docs', 'general'])}."
 )
 
 
@@ -130,20 +124,6 @@ def llm_classifier(llm: LLMProvider) -> Classifier:
             mode = json.loads(reply[start : end + 1]).get("mode")
         except (json.JSONDecodeError, AttributeError):
             return None
-        return {"student": Mode.STUDENT, "general": Mode.GENERAL}.get(mode)
+        return {"docs": Mode.DOCS, "general": Mode.GENERAL}.get(mode)
 
     return classify
-
-
-def portal_hint(question: str) -> str:
-    q = question.lower()
-    portals = []
-    if re.search(r"karnataka|\bssp\b|state scholarship", q):
-        portals.append("the State Scholarship Portal (ssp.karnataka.gov.in)")
-    if re.search(r"scholarship|\bnsp\b|pragati|saksham|aicte", q):
-        portals.append("the National Scholarship Portal (scholarships.gov.in)")
-    if re.search(r"\bvtu\b|exam|circular|revaluation|semester|\bfee", q) and not portals:
-        portals.append("vtu.ac.in or your college exam section")
-    if not portals:
-        portals = ["vtu.ac.in", "scholarships.gov.in", "ssp.karnataka.gov.in"]
-    return "Check " + ", or ".join(portals) + " for the official information."

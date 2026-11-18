@@ -42,7 +42,7 @@ def execute_tool_call(
     if verdict.decision is Decision.BLOCK:
         return done("blocked", {"blocked": True, "reason": verdict.reason})
     if verdict.decision is Decision.ASK and not confirm(call, verdict):
-        return done("denied", {"denied": True, "reason": "The student did not approve this."})
+        return done("denied", {"denied": True, "reason": "The user did not approve this."})
     try:
         args = validate_args(tool.spec.parameters, call.arguments)
     except ToolArgumentError as exc:

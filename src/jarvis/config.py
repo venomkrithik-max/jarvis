@@ -59,6 +59,7 @@ class Settings:
     max_turns: int
     mcp_confirm: str
     whisper_model: str = "base.en"
+    voice_vocab: str = "Jarvis."
     ignored_secrets: tuple[str, ...] = ()
 
     @property
@@ -98,5 +99,6 @@ class Settings:
             whisper_model=_choice(
                 "JARVIS_WHISPER_MODEL", ("tiny.en", "base.en", "small.en"), "base.en"
             ),  # fmt: skip
+            voice_vocab=env("JARVIS_VOICE_VOCAB", "Jarvis."),
             ignored_secrets=ignored,
         )
