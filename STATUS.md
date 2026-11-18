@@ -12,8 +12,8 @@ Jarvis is a personal assistant and second brain over your own files. Design:
 | 1 | API key in the macOS Keychain (`jarvis key set/status/clear`), PRIVACY.md | **done** |
 | 2 | Remove student mode; docs mode over a configurable notes folder | **done** |
 | 3 | `jarvis watch`: macOS notification when a reminder is due; morning summary on first chat of the day | **done** |
-| 4 | Repeating reminders and snooze | **next** |
-| 5 | Session-only chat history for follow-ups (never saved, no personal data) | |
+| 4 | Repeating reminders and snooze | **done** |
+| 5 | Session-only chat history for follow-ups (never saved, no personal data) | **next** |
 | 6 | Merge duplicate notes; voice speaks only prose | |
 | 7 | `nanogpt/`: CPU tokenizer, dataset prep, small GPT, train with checkpoint/resume, sample, smoke run, tests | **done** |
 | 8 | `LocalProvider` (`JARVIS_LLM_PROVIDER=local`): local open model for general answers, labelled `[Local model]`; fake-server tests only until Veritas finishes; in the evals beside Gemini | runtime: llama.cpp, CPU only; eval runner built here |
@@ -45,8 +45,8 @@ Jarvis is a personal assistant and second brain over your own files. Design:
 - **Provider:** Gemini over REST, or the offline fake (the default). The key is read from the
   Keychain only.
 - **Reminders that go off:** `jarvis watch` (macOS notifications), plus a morning summary
-  on the first chat of the day.
-- **Tests:** 419 fast tests pass (plus 1 slow, 1 live), and ruff is clean. nanogpt has 43
+  on the first chat of the day. Repeating reminders and snooze.
+- **Tests:** 514 fast tests pass (plus 1 slow, 1 live), and ruff is clean. nanogpt has 43
   of its own.
 
 ## Session 7 (2026-11-18)
@@ -104,6 +104,21 @@ Kept: RAG, citations, the agent loop, safety, MCP, memory and voice.
   holds only that date.
 - Checked for real: `osascript` accepted a notification and the second run stayed quiet.
   Whether the banner shows depends on macOS notification permission for Script Editor.
+
+### Step 4: repeating reminders and snooze
+
+- `repeat.py` parses repeat phrases to canonical specs (daily, every N days, weekdays,
+  weekends, weekly, monthly, day lists, every N minutes with a 5-minute minimum) and finds
+  the next occurrence strictly after now. Missed occurrences are skipped; monthly keeps the
+  anchor day.
+- Reminders gain `repeat` and `anchor`. After firing, a repeating reminder moves to its next
+  occurrence. `--done` ticks off one occurrence, and `jarvis due --stop ID` ends a series.
+- Snooze: in chat ("snooze 15 minutes", y/N confirmed, `snooze_reminder` tool, personal only)
+  or `jarvis snooze`. Without an id it targets the reminder that last went off within 2 hours.
+  Only that occurrence moves, and a reminder that hasn't gone off is never moved earlier.
+- The `set_reminder` tool has an optional `repeat` (so it's on MCP too).
+- Checked for real through the CLI: repeating reminders, the 5-minute minimum, `--done`,
+  snooze and `--stop`.
 
 ## Known limits
 

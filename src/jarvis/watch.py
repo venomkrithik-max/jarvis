@@ -113,8 +113,10 @@ class Watcher:
             except NotifyError as exc:
                 self.print_fn(f"Couldn't show the notification for {r.id}: {exc}. Will retry.")
                 continue
-            self.reminders.mark_notified(r.id)
-            self.print_fn(f"[{self.clock.now():%H:%M}] reminder: {r.text}  (id {r.id})")
+            updated = self.reminders.mark_notified(r.id)
+            nxt = (f"; {updated.repeat_label}, next {updated.due_at:%a %d %b %H:%M}"
+                   if updated and updated.repeat else "")  # fmt: skip
+            self.print_fn(f"[{self.clock.now():%H:%M}] reminder: {r.text}  (id {r.id}{nxt})")
             shown.append(r)
         return shown
 

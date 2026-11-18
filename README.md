@@ -97,7 +97,11 @@ Tools with external effects can't even be registered. Jarvis never sends anythin
 jarvis chat "remind me to call home tomorrow at 6pm"   # asks y/N before saving (or --yes)
 jarvis chat "note that the lab exam is in room 204"
 jarvis chat "add a task: finish the DBMS record by friday"
-jarvis due                 # reminders due in the next 7 days + overdue   (--all, --within N, --done ID)
+jarvis chat "remind me to stretch every weekday at 9am"   # repeating reminder
+jarvis chat "snooze 15 minutes"                          # right after a reminder went off
+jarvis due                 # reminders due in the next 7 days + overdue   (--all, --within N)
+jarvis due --done ID       # done (a repeating one moves to its next time); --stop ID ends a series
+jarvis snooze 10m          # or: 1 hour, until 6pm, tonight, tomorrow; --id ID for a specific one
 jarvis daily               # today's tasks, due reminders, one-line summary (local, no LLM)
 jarvis tasks               # open tasks (--done ID, --all)
 jarvis memory list         # notes and tasks (--kind note|task); memory delete ID; memory clear
@@ -119,6 +123,14 @@ jarvis watch               # macOS notification when a reminder is due; Ctrl-C t
   The day turns over at 4 am. It's local (no LLM); turn it off with
   `JARVIS_MORNING_SUMMARY=0`.
 
+- **Repeats:** "daily", "every other day", "every 3 days", "every weekday", "weekends",
+  "weekly", "monthly", "every mon, wed and fri", "every 2 hours", "every 30 minutes"
+  (5 minutes minimum). A repeating reminder moves to its next time after it goes off, and
+  times missed while the Mac slept are skipped, not piled up. With no time given, it starts
+  at 9:00, or one interval from now for hourly/minute repeats.
+- **Snooze:** with no id, snooze picks the reminder that went off last (within 2 hours).
+  Snoozing a repeating reminder moves only that occurrence, and snooze never moves a reminder
+  that hasn't gone off to an earlier time. In chat it asks y/N like any other save.
 - Notes and tasks live in `data/memory.json`, and are saved only when you ask.
 - Jarvis refuses to save Aadhaar, PAN or USN numbers, card or bank account numbers, IFSC,
   passwords, PINs, OTPs, CVVs, API keys or other long digit runs, and says why.
@@ -244,6 +256,7 @@ src/jarvis/
   router.py          docs / general / personal routing (rules, optional LLM classifier)
   assistant.py       routes a question, runs the mode, labels the reply, docs -> general fallback
   personal.py        local reminders/notes/tasks (no LLM); when.py: local date parsing
+  repeat.py          repeat rules and next occurrence; snooze.py: snooze times
   memory.py          data/memory.json store; sensitive.py: refuse IDs/cards/passwords
   daily.py           `jarvis daily`; morning.py: first-chat-of-the-day summary
   watch.py           `jarvis watch`: macOS notifications for due reminders

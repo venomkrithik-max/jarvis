@@ -156,3 +156,53 @@ def test_cli_watch_once(tmp_path, monkeypatch, capsys):
     assert "stretch" in capsys.readouterr().out
     assert ReminderStore(data / "reminders.json", SystemClock()).list()[0].notified
     assert r.id
+
+
+# ---- step 4: repeating reminders and snooze -------------------------------------------------
+
+
+def test_repeating_reminder_fires_then_moves_to_the_next_occurrence(store, clock):
+    r = store.add("stretch", "2026-11-15T10:30", repeat="daily")
+    w, out = make(store, clock, notes := Notes())
+    clock.advance(minutes=30)
+    w.tick()
+    [again] = store.list()
+    assert notes.sent == [("Jarvis reminder", "stretch")]
+    assert again.id == r.id and again.due_at.isoformat() == "2026-11-16T10:30:00+05:30"
+    assert any("next" in line and "Mon 16 Nov 10:30" in line for line in out)
+    assert w.tick() == []
+    clock.advance(days=1)
+    assert len(w.tick()) == 1 and len(notes.sent) == 2
+
+
+def test_missed_occurrences_give_one_notification_not_a_pile(store, clock):
+    store.add("stretch", "2026-11-15T10:30", repeat="daily")
+    clock.advance(days=3, hours=4)  # Wed 14:00; three occurrences missed
+    w, _ = make(store, clock, notes := Notes())
+    w.tick()
+    assert len(notes.sent) == 1 and "was due" in notes.sent[0][1]
+    assert store.list()[0].due_at.isoformat() == "2026-11-19T10:30:00+05:30"
+
+
+def test_snoozed_reminder_comes_back_at_the_snooze_time(store, clock):
+    r = store.add("call home", "2026-11-15T10:05")
+    w, _ = make(store, clock, notes := Notes())
+    clock.advance(minutes=5)
+    w.tick()
+    snoozed = store.snooze(r.id, clock.now().replace(minute=20))
+    assert snoozed.due_at.strftime("%H:%M") == "10:20"
+    assert w.tick() == []
+    clock.advance(minutes=15)
+    assert len(w.tick()) == 1 and len(notes.sent) == 2
+
+
+def test_snoozing_a_repeating_reminder_moves_only_this_time(store, clock):
+    r = store.add("stretch", "2026-11-15T10:30", repeat="daily")
+    w, notes = make(store, clock, Notes())[0], None
+    clock.advance(minutes=30)
+    w.tick()  # fired; series moved to tomorrow 10:30
+    store.snooze(r.id, clock.now().replace(hour=11, minute=0))
+    clock.advance(minutes=30)
+    assert len(w.tick()) == 1
+    assert store.list()[0].due_at.isoformat() == "2026-11-16T10:30:00+05:30"  # series intact
+    assert notes is None

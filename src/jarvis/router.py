@@ -55,6 +55,7 @@ _PERSONAL = [
     (r"^\s*my\s+(?:tasks|notes|reminders|to-?dos?)\s*\??\s*$", "list personal items"),
     (r"\bwhat\s+did\s+i\s+(?:note|save|write\s+down)\b", "search notes"),
     (r"\b(?:mark|complete|finish)\s+task\b", "complete task"),
+    (_LEAD + r"snooze\b", "snooze"),
     (r"\btask\s+\w+\s+(?:is\s+)?(?:done|complete|finished)\b", "complete task"),
 ]  # fmt: skip
 _PERSONAL_RE = [(re.compile(p, re.I), why) for p, why in _PERSONAL]

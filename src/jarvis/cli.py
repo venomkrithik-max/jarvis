@@ -269,10 +269,23 @@ def cmd_due(args, settings: Settings) -> int:
 
     clock = SystemClock()
     store = ReminderStore(settings.reminders_path, clock)
-    if args.done:
-        ok = store.mark_done(args.done)
-        print(f"Reminder {args.done} marked done." if ok else f"No open reminder {args.done}.")
+    if args.stop:
+        ok = store.stop(args.stop)
+        print(f"Reminder {args.stop} stopped." if ok else f"No open reminder {args.stop}.")
         return 0 if ok else 1
+    if args.done:
+        before = store.get(args.done)
+        ok = store.mark_done(args.done)
+        if not ok:
+            print(f"No open reminder {args.done}.")
+            return 1
+        if before and before.repeat:
+            nxt = store.get(args.done)
+            print(f"Ticked off this time. It repeats {before.repeat_label}; next "
+                  f"{nxt.due_at:%a %d %b %H:%M}. Use --stop to end it.")  # fmt: skip
+        else:
+            print(f"Reminder {args.done} marked done.")
+        return 0
     items = store.list() if args.all else store.due(timedelta(days=args.within))
     if not items:
         print("Nothing due." if not args.all else "No open reminders.")
@@ -287,7 +300,30 @@ def cmd_due(args, settings: Settings) -> int:
         else:
             when = f"in {delta.days} days"
         src = f"  [{r.source}]" if r.source else ""
-        print(f"{r.id}  {r.due_at:%Y-%m-%d %H:%M}  {when:<10}  {r.text}{src}")
+        rep = f"  ({r.repeat_label})" if r.repeat else ""
+        print(f"{r.id}  {r.due_at:%Y-%m-%d %H:%M}  {when:<10}  {r.text}{rep}{src}")
+    return 0
+
+
+def cmd_snooze(args, settings: Settings) -> int:
+    from jarvis.snooze import parse_snooze
+    from jarvis.tools.reminders import ReminderStore
+
+    clock = SystemClock()
+    store = ReminderStore(settings.reminders_path, clock)
+    target = store.get(args.id) if args.id else store.last_fired()
+    if target is None:
+        nothing = "Nothing to snooze: no reminder went off in the last 2 hours. Use --id ID."
+        print(f"No open reminder {args.id}." if args.id else nothing)
+        return 1
+    until = parse_snooze(" ".join(args.when), clock.now(), target.due_at)
+    if until is None:
+        print(
+            "When? e.g. `jarvis snooze 10m`, `jarvis snooze until 6pm`, `jarvis snooze tomorrow`."
+        )
+        return 2
+    r = store.snooze(target.id, until)
+    print(f"Snoozed {r.text} until {r.due_at:%a %d %b %H:%M} (id {r.id}).")
     return 0
 
 
@@ -481,8 +517,16 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("due", help="show reminders that are due/overdue")
     p.add_argument("--within", type=int, default=7, help="days ahead to include (default 7)")
     p.add_argument("--all", action="store_true", help="list every open reminder")
-    p.add_argument("--done", metavar="ID", help="mark a reminder done")
+    p.add_argument(
+        "--done", metavar="ID", help="mark done (a repeating one moves to its next time)"
+    )
+    p.add_argument("--stop", metavar="ID", help="end a reminder, including a repeating series")
     p.set_defaults(func=cmd_due)
+
+    p = sub.add_parser("snooze", help="bring the reminder that just went off back later")
+    p.add_argument("when", nargs="*", help="e.g. 10m, 1 hour, until 6pm, tomorrow (default 10m)")
+    p.add_argument("--id", help="which reminder (default: the one that went off last)")
+    p.set_defaults(func=cmd_snooze)
 
     p = sub.add_parser("memory", help="list/delete/clear saved notes and tasks (local only)")
     p.add_argument("action", choices=["list", "delete", "clear"])

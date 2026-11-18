@@ -110,3 +110,16 @@ def test_llm_classifier_sends_only_the_question_and_validates_output():
 
 def test_there_is_no_student_mode():
     assert {m.value for m in Mode} == {"docs", "general", "personal"}
+
+
+SNOOZES = ["snooze", "snooze 10 minutes", "Snooze until 6pm", "jarvis, snooze it for an hour",
+           "snooze 1a2b3c4d tomorrow"]  # fmt: skip
+
+
+@pytest.mark.parametrize("q", SNOOZES)
+def test_snooze_is_personal(q):
+    assert route(q).mode is Mode.PERSONAL
+
+
+def test_snooze_word_in_a_question_is_not_personal():
+    assert route("what is snooze mode on an alarm clock?").mode is Mode.GENERAL

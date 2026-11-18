@@ -195,3 +195,52 @@ def test_complete_task_by_id(make_assistant, tmp_path):
     r = a.ask(f"mark task {task_id} done")
     assert "done" in r.text.lower() and mem_entries(tmp_path)[0]["done"] is True
     assert "pay hostel fee" not in a.ask("what are my tasks").text
+
+
+# ---- step 4: repeating reminders and snooze -------------------------------------------------
+
+
+def test_repeating_reminder_from_chat(make_assistant, tmp_path, clock):
+    a, llm = make_assistant()
+    r = a.ask("remind me to stretch every weekday at 9am")
+    assert r.mode is Mode.PERSONAL and "every weekday" in r.text and llm.calls == []
+    [saved] = ReminderStore(tmp_path / "reminders.json", clock).list()
+    assert (saved.text, saved.repeat) == ("stretch", "weekdays")
+    assert saved.due == "2026-11-16T09:00:00+05:30"  # Sun now -> Mon 09:00
+
+
+def test_interval_reminder_without_a_time_starts_one_interval_from_now(make_assistant, tmp_path,
+                                                                        clock):  # fmt: skip
+    a, _ = make_assistant()
+    a.ask("remind me to drink water every 2 hours")
+    [saved] = ReminderStore(tmp_path / "reminders.json", clock).list()
+    assert saved.due == "2026-11-15T12:00:00+05:30" and saved.repeat == "every 120 minutes"
+
+
+def test_snooze_from_chat_is_confirmed_and_moves_the_last_fired_reminder(
+    make_assistant, tmp_path, clock
+):
+    asked = []
+    a, llm = make_assistant(confirm=lambda call, verdict: asked.append(call.name) or True)
+    store = ReminderStore(tmp_path / "reminders.json", clock)
+    r = store.add("call home", "2026-11-15T10:05")
+    clock.advance(minutes=6)
+    store.mark_notified(r.id)
+    reply = a.ask("snooze 15 minutes")
+    assert reply.mode is Mode.PERSONAL and asked == ["snooze_reminder"] and llm.calls == []
+    assert "10:21" in reply.text
+    assert store.list()[0].due_at.strftime("%H:%M") == "10:21"
+
+
+def test_snooze_with_nothing_recent_explains(make_assistant):
+    a, _ = make_assistant()
+    r = a.ask("snooze 10 minutes")
+    assert r.mode is Mode.PERSONAL and "nothing to snooze" in r.text.lower()
+
+
+def test_snooze_by_id(make_assistant, tmp_path, clock):
+    a, _ = make_assistant()
+    store = ReminderStore(tmp_path / "reminders.json", clock)
+    r = store.add("call home", "2026-11-15T18:00")
+    reply = a.ask(f"snooze {r.id} until tomorrow")
+    assert "Mon 16 Nov 18:00" in reply.text

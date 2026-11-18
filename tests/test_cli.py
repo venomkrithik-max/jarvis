@@ -395,3 +395,44 @@ def test_ingest_explains_a_missing_notes_folder(data_dir, tmp_path, monkeypatch,
 def test_fetch_no_longer_takes_a_doc_type(data_dir):
     with pytest.raises(SystemExit):
         cli.main(["fetch", "https://example.org/x.html", "--doc-type", "circular"])
+
+
+# ---- step 4: repeating reminders and snooze -------------------------------------------------
+
+
+def _store(data_dir):
+    from jarvis.clock import SystemClock
+    from jarvis.tools.reminders import ReminderStore
+
+    return ReminderStore(data_dir / "reminders.json", SystemClock())
+
+
+def test_due_shows_the_repeat_and_stop_ends_a_series(data_dir, capsys):
+    from datetime import timedelta
+
+    from jarvis.clock import SystemClock
+
+    store = _store(data_dir)
+    r = store.add("stretch", (SystemClock().now() + timedelta(hours=1)).isoformat(),
+                  repeat="weekdays")  # fmt: skip
+    cli.main(["due", "--all"])
+    assert "every weekday" in capsys.readouterr().out
+    assert cli.main(["due", "--done", r.id]) == 0
+    assert "next" in capsys.readouterr().out.lower()
+    assert cli.main(["due", "--stop", r.id]) == 0
+    assert store.list() == []
+
+
+def test_snooze_command(data_dir, capsys):
+    from datetime import timedelta
+
+    from jarvis.clock import SystemClock
+
+    store = _store(data_dir)
+    r = store.add("call home", (SystemClock().now() + timedelta(minutes=1)).isoformat())
+    assert cli.main(["snooze", "--id", r.id, "30", "minutes"]) == 0
+    out = capsys.readouterr().out
+    assert "Snoozed" in out and r.id in out
+    assert store.list()[0].due_at > SystemClock().now() + timedelta(minutes=25)
+    assert cli.main(["snooze", "10m"]) == 1  # nothing fired recently
+    assert "nothing to snooze" in capsys.readouterr().out.lower()
