@@ -14,8 +14,9 @@ def test_ingest_indexes_all_sources_with_metadata(raw_dir, store):
     hits = store.query("examination fee late fine", k=1)
     meta = hits[0].metadata
     assert meta["source"] == "sample_circular.txt"
-    assert meta["doc_type"] == "circular"  # from manifest
+    assert meta["publisher"] == "Sample University"  # from manifest
     assert meta["url"] == "https://example.org/circulars/exam-fee"
+    assert "doc_type" not in meta
 
 
 def test_reingest_is_idempotent(raw_dir, store):
@@ -51,3 +52,25 @@ def test_bad_file_does_not_abort_run(raw_dir, store):
     stats = ingest_dir(raw_dir, store)
     assert "broken.pdf" in stats.failed
     assert len(stats.added) == 3
+
+
+def test_hidden_folders_and_files_are_skipped(raw_dir, store):
+    for rel in [".obsidian/workspace.md", ".trash/old note.md", ".git/notes.txt", ".hidden.md",
+                "projects/.draft.md"]:  # fmt: skip
+        f = raw_dir / rel
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text("# Secret draft\n\nshould never be indexed")
+    (raw_dir / "projects").mkdir(exist_ok=True)
+    (raw_dir / "projects" / "veritas.md").write_text("# Veritas\n\nTraining notes.")
+    stats = ingest_dir(raw_dir, store)
+    assert "projects/veritas.md" in stats.added
+    assert not any(p.startswith(".") or "/." in p for p in stats.added)
+
+
+def test_markdown_notes_get_their_heading_as_title(raw_dir, store):
+    (raw_dir / "attention.md").write_text("# Attention heads\n\nEach head attends separately.")
+    ingest_dir(raw_dir, store)
+    [hit] = [
+        h for h in store.query("attention head", k=10) if h.metadata["source"] == "attention.md"
+    ]
+    assert hit.metadata["title"] == "Attention heads"

@@ -11,7 +11,7 @@ from jarvis import cli
 def data_dir(tmp_path, monkeypatch, raw_dir):
     data = tmp_path / "data"
     data.mkdir()
-    raw_dir.rename(data / "raw")
+    raw_dir.rename(data / "notes")
     monkeypatch.setenv("JARVIS_DATA_DIR", str(data))
     monkeypatch.setenv("JARVIS_EMBEDDER", "hash")
     monkeypatch.setenv("JARVIS_LLM_PROVIDER", "fake")
@@ -366,3 +366,31 @@ def test_voice_setup_without_tty_needs_yes(data_dir, monkeypatch):
     _tty(monkeypatch, None)
     assert cli.main(["voice-setup"]) == 1
     assert cli.main(["voice-setup", "--yes"]) == 0
+
+
+# ---- notes folder ---------------------------------------------------------------------------
+
+
+def test_ingest_reads_the_configured_notes_folder(data_dir, tmp_path, monkeypatch, capsys):
+    vault = tmp_path / "vault"
+    (vault / ".obsidian").mkdir(parents=True)
+    (vault / ".obsidian" / "app.md").write_text("# settings")
+    (vault / "veritas.md").write_text("# Veritas\n\nThe warmup is 2000 steps.")
+    monkeypatch.setenv("JARVIS_NOTES_DIR", str(vault))
+    assert cli.main(["ingest"]) == 0
+    out = capsys.readouterr().out
+    assert str(vault) in out and "veritas.md" in out and "app.md" not in out
+    cli.main(["stats"])
+    assert "veritas.md" in capsys.readouterr().out
+
+
+def test_ingest_explains_a_missing_notes_folder(data_dir, tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("JARVIS_NOTES_DIR", str(tmp_path / "nope"))
+    assert cli.main(["ingest"]) == 1
+    out = capsys.readouterr().out
+    assert "JARVIS_NOTES_DIR" in out and str(tmp_path / "nope") in out
+
+
+def test_fetch_no_longer_takes_a_doc_type(data_dir):
+    with pytest.raises(SystemExit):
+        cli.main(["fetch", "https://example.org/x.html", "--doc-type", "circular"])

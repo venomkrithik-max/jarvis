@@ -1,4 +1,8 @@
-"""data/raw/ -> load -> chunk -> embed -> Chroma. Incremental and idempotent."""
+"""Notes folder -> load -> chunk -> embed -> Chroma. Incremental and idempotent.
+
+Anything hidden is skipped: dot-files and everything under a dot-folder (.obsidian, .trash,
+.git ...), so app settings and deleted notes never reach the index.
+"""
 
 from __future__ import annotations
 
@@ -26,11 +30,14 @@ class IngestStats:
     chunks_written: int = 0
 
 
-def discover(raw_dir: Path) -> list[Path]:
+def discover(root: Path) -> list[Path]:
+    def hidden(p: Path) -> bool:
+        return any(part.startswith(".") for part in p.relative_to(root).parts)
+
     return sorted(
         p
-        for p in raw_dir.rglob("*")
-        if p.is_file() and p.suffix.lower() in SUPPORTED_SUFFIXES and not p.name.startswith(".")
+        for p in root.rglob("*")
+        if p.is_file() and p.suffix.lower() in SUPPORTED_SUFFIXES and not hidden(p)
     )
 
 
@@ -40,7 +47,6 @@ def build_chunks(path: Path, rel: str, entry: dict, size: int, overlap: int) -> 
     for doc in load_file(path):
         # Manifest values win over what we scraped from the file itself.
         base = {**doc.metadata, **entry, "source": rel, "content_hash": content_hash}
-        base.setdefault("doc_type", "other")
         if not base.get("title"):
             base["title"] = path.stem.replace("_", " ").replace("-", " ")
         page = base.get("page", 0)
@@ -51,19 +57,19 @@ def build_chunks(path: Path, rel: str, entry: dict, size: int, overlap: int) -> 
 
 
 def ingest_dir(
-    raw_dir: Path,
+    notes_dir: Path,
     store: VectorStore,
     chunk_size: int = 800,
     chunk_overlap: int = 120,
     prune: bool = True,
 ) -> IngestStats:
     stats = IngestStats()
-    manifest = load_manifest(raw_dir)
+    manifest = load_manifest(notes_dir)
     indexed = store.source_hashes()
     seen: set[str] = set()
 
-    for path in discover(raw_dir):
-        rel = path.relative_to(raw_dir).as_posix()
+    for path in discover(notes_dir):
+        rel = path.relative_to(notes_dir).as_posix()
         seen.add(rel)
         try:
             new_hash = hashlib.sha256(path.read_bytes()).hexdigest()[:16]

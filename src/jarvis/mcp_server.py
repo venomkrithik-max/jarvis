@@ -275,8 +275,8 @@ def build_from_settings(settings) -> Server:
     )
     if count == 0:
         log.warning(
-            "index is empty: put documents in %s and run `jarvis ingest`",
-            settings.raw_dir.resolve(),
+            "index is empty: put notes in %s and run `jarvis ingest`",
+            settings.notes_dir.resolve(),
         )
     tools = create_tools(
         store,

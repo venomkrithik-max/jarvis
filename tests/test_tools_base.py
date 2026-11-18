@@ -8,7 +8,7 @@ SCHEMA = {
     "properties": {
         "query": {"type": "string", "minLength": 2, "maxLength": 20},
         "k": {"type": "integer", "minimum": 1, "maximum": 10, "default": 5},
-        "doc_type": {"type": "string", "enum": ["circular", "scholarship"]},
+        "kind": {"type": "string", "enum": ["note", "pdf"]},
         "flag": {"type": "boolean"},
         "score": {"type": "number"},
     },
@@ -35,7 +35,7 @@ def test_defaults_applied_and_values_kept():
         ({"query": "fee", "k": 2.0}, "k"),
         ({"query": "fee", "k": 0}, "k"),
         ({"query": "fee", "k": 11}, "k"),
-        ({"query": "fee", "doc_type": "meme"}, "doc_type"),
+        ({"query": "fee", "kind": "meme"}, "kind"),
         ({"query": "f"}, "query"),
         ({"query": "x" * 21}, "query"),
         ({"query": "fee", "flag": "yes"}, "flag"),
@@ -91,3 +91,11 @@ def test_nothing_relevant_is_flagged_not_silently_empty(indexed_store, clock, tm
     query = "quantum chromodynamics lattice gauge"
     out, ctx = run_tool(strict, "search_docs", query=query)
     assert out["found"] is False and query in out["message"] and len(ctx.ledger) == 0
+
+
+def test_search_docs_has_no_document_type_filter(tools):
+    spec = tools.get("search_docs").spec
+    assert set(spec.parameters["properties"]) == {"query", "k"}
+    assert "notes" in spec.description and "VTU" not in spec.description
+    with pytest.raises(ToolArgumentError, match="unexpected"):
+        validate_args(spec.parameters, {"query": "fee", "doc_type": "circular"})

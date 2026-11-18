@@ -1,7 +1,7 @@
 """Polite single-URL fetcher: SSRF-guarded, honours robots.txt, rate-limits, records provenance.
 
-Manual downloads into data/raw/ are preferred. Use this only for sites whose robots.txt
-*and* terms allow it (as of 2026-11-15, vtu.ac.in only disallows /wp-admin/).
+Saves into the notes folder under <host>/ and records the URL in its manifest.json. Use it only
+for sites whose robots.txt *and* terms allow it; saving a page by hand is always fine.
 
 SSRF defences, applied to the first request, every redirect hop and robots.txt:
 1. only http(s); localhost-style names refused;
@@ -27,7 +27,7 @@ import httpx
 
 from jarvis.ingest.manifest import update_manifest
 
-USER_AGENT = "JarvisStudentBot/0.1 (personal research; non-commercial)"
+USER_AGENT = "JarvisBot/0.1 (personal use; non-commercial)"
 MAX_BYTES = 20 * 1024 * 1024
 MIN_DELAY_S = 3.0
 _EXT_BY_TYPE = {"application/pdf": ".pdf", "text/html": ".html", "text/plain": ".txt"}
@@ -140,10 +140,9 @@ def _slug(url: str) -> str:
     return stem.strip("-")[:120] or "index"
 
 
-def fetch_to_raw(
+def fetch_to_notes(
     url: str,
-    raw_dir: Path,
-    doc_type: str = "other",
+    notes_dir: Path,
     title: str = "",
     *,
     resolve: Resolver = system_resolve,
@@ -173,11 +172,11 @@ def fetch_to_raw(
                     raise FetchRefusedError(f"{url} is larger than {MAX_BYTES} bytes")
 
     rel = f"{netloc}/{_slug(url)}{ext}"
-    dest = raw_dir / rel
+    dest = notes_dir / rel
     dest.parent.mkdir(parents=True, exist_ok=True)
     dest.write_bytes(bytes(body))
-    entry = {"url": url, "doc_type": doc_type, "retrieved": dt.date.today().isoformat()}
+    entry = {"url": url, "retrieved": dt.date.today().isoformat()}
     if title:
         entry["title"] = title
-    update_manifest(raw_dir, rel, entry)
+    update_manifest(notes_dir, rel, entry)
     return dest

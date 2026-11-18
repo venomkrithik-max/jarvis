@@ -26,14 +26,20 @@ def _store(settings: Settings):
 def cmd_ingest(args, settings: Settings) -> int:
     from jarvis.ingest.pipeline import ingest_dir
 
-    raw = settings.raw_dir
-    if not raw.exists():
-        print(f"{raw} does not exist. Put downloaded PDFs/HTML/TXT there first.")
+    notes = settings.notes_dir
+    if not notes.is_dir():
+        print(f"Notes folder {notes} does not exist. Create it and put your .md/.txt/.html/.pdf "
+              "files there, or point JARVIS_NOTES_DIR at an existing folder.")  # fmt: skip
         return 1
     store = _store(settings)
     if args.reset:
         store.reset()
-    s = ingest_dir(raw, store, settings.chunk_size, settings.chunk_overlap, prune=not args.no_prune)
+    print(f"Indexing {notes}")
+    s = ingest_dir(notes, store, settings.chunk_size, settings.chunk_overlap,
+                   prune=not args.no_prune)  # fmt: skip
+    for label, names in (("added", s.added), ("updated", s.updated), ("removed", s.removed)):
+        for name in names:
+            print(f"  {label:<7} {name}")
     print(
         f"added={len(s.added)} updated={len(s.updated)} unchanged={len(s.unchanged)} "
         f"removed={len(s.removed)} failed={len(s.failed)} chunks_written={s.chunks_written}"
@@ -70,10 +76,10 @@ def cmd_ask(args, settings: Settings) -> int:
 def cmd_fetch(args, settings: Settings) -> int:
     import httpx
 
-    from jarvis.ingest.fetch import FetchRefusedError, fetch_to_raw
+    from jarvis.ingest.fetch import FetchRefusedError, fetch_to_notes
 
     try:
-        path = fetch_to_raw(args.url, settings.raw_dir, doc_type=args.doc_type, title=args.title)
+        path = fetch_to_notes(args.url, settings.notes_dir, title=args.title)
     except FetchRefusedError as exc:
         print(f"Refused: {exc}")
         return 2
@@ -407,7 +413,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("-v", "--verbose", action="store_true")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
-    p = sub.add_parser("ingest", help="index everything in data/raw/")
+    p = sub.add_parser(
+        "ingest", help="index your notes folder (JARVIS_NOTES_DIR, default data/notes)"
+    )
     p.add_argument("--reset", action="store_true", help="drop the collection first")
     p.add_argument("--no-prune", action="store_true", help="keep chunks of deleted files")
     p.set_defaults(func=cmd_ingest)
@@ -418,11 +426,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--debug", action="store_true", help="show retrieved chunks + distances")
     p.set_defaults(func=cmd_ask)
 
-    p = sub.add_parser("fetch", help="download one URL into data/raw/ (robots.txt-aware)")
+    p = sub.add_parser("fetch", help="save one web page or PDF into your notes folder")
     p.add_argument("url")
-    p.add_argument(
-        "--doc-type", default="other", choices=["circular", "scholarship", "opportunity", "other"]
-    )
     p.add_argument("--title", default="")
     p.set_defaults(func=cmd_fetch)
 

@@ -9,7 +9,7 @@ from jarvis.ingest.fetch import (
     assert_public_url,
     build_client,
     check_peer,
-    fetch_to_raw,
+    fetch_to_notes,
     is_public_address,
     robots_allows,
 )
@@ -64,7 +64,7 @@ def pdf_resp(body=b"%PDF-1.4 fake"):
 def test_robots_disallow_is_respected(tmp_path):
     t = transport({"https://uni.example/robots.txt": robots_resp()})
     with pytest.raises(FetchRefusedError, match="robots.txt"):
-        fetch_to_raw("https://uni.example/private/doc.pdf", tmp_path, resolve=PUBLIC, transport=t)
+        fetch_to_notes("https://uni.example/private/doc.pdf", tmp_path, resolve=PUBLIC, transport=t)
     assert not any(tmp_path.iterdir())
 
 
@@ -83,10 +83,9 @@ def test_allowed_fetch_saves_file_and_manifest(tmp_path):
             "https://uni.example/circulars/exam-fee.pdf": pdf_resp(),
         }
     )
-    path = fetch_to_raw(
+    path = fetch_to_notes(
         "https://uni.example/circulars/exam-fee.pdf",
         tmp_path,
-        doc_type="circular",
         title="Exam fee",
         resolve=PUBLIC,
         transport=t,
@@ -94,7 +93,7 @@ def test_allowed_fetch_saves_file_and_manifest(tmp_path):
     assert path == tmp_path / "uni.example" / "circulars-exam-fee.pdf"
     entry = load_manifest(tmp_path)["uni.example/circulars-exam-fee.pdf"]
     assert entry["url"] == "https://uni.example/circulars/exam-fee.pdf"
-    assert entry["doc_type"] == "circular" and entry["title"] == "Exam fee"
+    assert entry["title"] == "Exam fee" and "doc_type" not in entry
 
 
 def test_rejects_unknown_types_and_oversize(tmp_path, monkeypatch):
@@ -108,10 +107,10 @@ def test_rejects_unknown_types_and_oversize(tmp_path, monkeypatch):
         }
     )
     with pytest.raises(FetchRefusedError, match="content type"):
-        fetch_to_raw("https://uni.example/a.zip", tmp_path, resolve=PUBLIC, transport=t)
+        fetch_to_notes("https://uni.example/a.zip", tmp_path, resolve=PUBLIC, transport=t)
     monkeypatch.setattr(fetch, "MAX_BYTES", 50)
     with pytest.raises(FetchRefusedError, match="larger"):
-        fetch_to_raw("https://uni.example/big.pdf", tmp_path, resolve=PUBLIC, transport=t)
+        fetch_to_notes("https://uni.example/big.pdf", tmp_path, resolve=PUBLIC, transport=t)
     assert not (tmp_path / "uni.example").exists()
 
 
@@ -146,20 +145,20 @@ def test_rejects_unknown_types_and_oversize(tmp_path, monkeypatch):
 )
 def test_non_public_targets_refused_before_any_request(url, tmp_path):
     with pytest.raises(FetchRefusedError):
-        fetch_to_raw(url, tmp_path, resolve=resolver({}), transport=NO_NETWORK)
+        fetch_to_notes(url, tmp_path, resolve=resolver({}), transport=NO_NETWORK)
 
 
 @pytest.mark.parametrize("url", ["http://2130706433/x", "http://0x7f.1/x"])
 def test_numeric_hostname_tricks_are_caught_after_real_dns(url, tmp_path):
     # These parse as hostnames, but the system resolver maps them to 127.0.0.1.
     with pytest.raises(FetchRefusedError, match="non-public"):
-        fetch_to_raw(url, tmp_path, transport=NO_NETWORK)
+        fetch_to_notes(url, tmp_path, transport=NO_NETWORK)
 
 
 def test_hostname_resolving_to_private_address_refused(tmp_path):
     evil = resolver({"evil.example": ["10.1.2.3"]})
     with pytest.raises(FetchRefusedError, match="non-public"):
-        fetch_to_raw("https://evil.example/x.pdf", tmp_path, resolve=evil, transport=NO_NETWORK)
+        fetch_to_notes("https://evil.example/x.pdf", tmp_path, resolve=evil, transport=NO_NETWORK)
 
 
 def test_any_private_record_poisons_the_host(tmp_path):
@@ -183,7 +182,7 @@ def test_redirect_to_private_address_refused(tmp_path):
         }
     )
     with pytest.raises(FetchRefusedError):
-        fetch_to_raw("https://uni.example/doc.pdf", tmp_path, resolve=PUBLIC, transport=t)
+        fetch_to_notes("https://uni.example/doc.pdf", tmp_path, resolve=PUBLIC, transport=t)
     assert not (tmp_path / "uni.example").exists()
 
 
@@ -196,7 +195,7 @@ def test_robots_redirect_to_private_address_refused(tmp_path):
         }
     )
     with pytest.raises(FetchRefusedError):
-        fetch_to_raw("https://uni.example/doc.pdf", tmp_path, resolve=PUBLIC, transport=t)
+        fetch_to_notes("https://uni.example/doc.pdf", tmp_path, resolve=PUBLIC, transport=t)
 
 
 class _Stream:

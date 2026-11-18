@@ -282,8 +282,8 @@ async def test_jarvis_mcp_console_script_over_stdio(raw_dir, tmp_path):
     from jarvis.rag.store import VectorStore
 
     data = tmp_path / "data"
-    shutil.copytree(raw_dir, data / "raw")
-    ingest_dir(data / "raw", VectorStore(data / "chroma", HashEmbedder(), "student_docs"))
+    shutil.copytree(raw_dir, data / "notes")
+    ingest_dir(data / "notes", VectorStore(data / "chroma", HashEmbedder(), "notes"))
 
     script = Path(sys.executable).parent / "jarvis-mcp"
     params = StdioServerParameters(

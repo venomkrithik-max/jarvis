@@ -25,7 +25,7 @@ class EmbedderMismatchError(RuntimeError):
 
 
 class VectorStore:
-    def __init__(self, path: Path, embedder: Embedder, collection: str = "student_docs") -> None:
+    def __init__(self, path: Path, embedder: Embedder, collection: str = "notes") -> None:
         path.mkdir(parents=True, exist_ok=True)
         self.embedder = embedder
         self._client = chromadb.PersistentClient(

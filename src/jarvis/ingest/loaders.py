@@ -1,4 +1,4 @@
-"""Turn files in data/raw/ into Documents with provenance metadata."""
+"""Turn files in the notes folder (.md, .txt, .html, .pdf) into Documents with metadata."""
 
 from __future__ import annotations
 
@@ -43,7 +43,7 @@ def load_html(path: Path) -> list[Document]:
 
     for tag in soup(_NOISE_TAGS):
         tag.decompose()
-    # Flatten table rows to "cell | cell" lines so eligibility tables survive as text.
+    # Flatten table rows to "cell | cell" lines so tables survive as text.
     for row in soup.find_all("tr"):
         cells = [c.get_text(" ", strip=True) for c in row.find_all(["th", "td"])]
         row.replace_with(soup.new_string(" | ".join(c for c in cells if c) + "\n"))

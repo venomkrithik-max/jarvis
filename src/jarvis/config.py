@@ -50,6 +50,7 @@ def _choice(name: str, allowed: tuple[str, ...], default: str) -> str:
 @dataclass(frozen=True)
 class Settings:
     data_dir: Path
+    notes_dir: Path  # the folder `jarvis ingest` indexes (JARVIS_NOTES_DIR, default data/notes)
     embedder: str
     llm_provider: str
     collection: str
@@ -61,10 +62,6 @@ class Settings:
     whisper_model: str = "base.en"
     voice_vocab: str = "Jarvis."
     ignored_secrets: tuple[str, ...] = ()
-
-    @property
-    def raw_dir(self) -> Path:
-        return self.data_dir / "raw"
 
     @property
     def chroma_dir(self) -> Path:
@@ -86,11 +83,14 @@ class Settings:
     def from_env(cls) -> Settings:
         ignored = tuple(load_env_file())
         env = os.environ.get
+        data_dir = Path(env("JARVIS_DATA_DIR", "data"))
+        notes = env("JARVIS_NOTES_DIR", "").strip()
         return cls(
-            data_dir=Path(env("JARVIS_DATA_DIR", "data")),
+            data_dir=data_dir,
+            notes_dir=Path(notes).expanduser() if notes else data_dir / "notes",
             embedder=env("JARVIS_EMBEDDER", "minilm"),
             llm_provider=_choice("JARVIS_LLM_PROVIDER", PROVIDERS, "fake"),
-            collection=env("JARVIS_COLLECTION", "student_docs"),
+            collection=env("JARVIS_COLLECTION", "notes"),
             chunk_size=int(env("JARVIS_CHUNK_SIZE", "800")),
             chunk_overlap=int(env("JARVIS_CHUNK_OVERLAP", "120")),
             max_distance=float(env("JARVIS_MAX_DISTANCE", "0.8")),
