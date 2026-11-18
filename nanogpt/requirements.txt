@@ -1,0 +1,4 @@
+# tinygpt runs in its own venv (nanogpt/.venv), separate from Jarvis. CPU only.
+torch==2.15.0
+numpy==2.4.6
+pytest==9.2.0

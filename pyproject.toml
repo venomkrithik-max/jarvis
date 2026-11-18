@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "jarvis"
 version = "0.1.0"
-description = "Student Ops Copilot: cited answers about scholarships, VTU circulars and opportunities"
+description = "Personal assistant and second brain over your own notes, with cited answers"
 requires-python = ">=3.11"
 dependencies = [
     "chromadb>=1.5,<2",
@@ -40,7 +40,7 @@ filterwarnings = ["ignore::DeprecationWarning:chromadb.*"]
 [tool.ruff]
 line-length = 100
 target-version = "py311"
-src = ["src", "tests"]
+src = ["src", "tests", "nanogpt"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "SIM"]

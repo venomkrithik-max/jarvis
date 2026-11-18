@@ -25,3 +25,8 @@ htmlcov/
 .DS_Store
 .idea/
 .vscode/
+
+# nanoGPT (its own venv; prepared data and checkpoints stay local)
+nanogpt/.venv/
+nanogpt/data/
+nanogpt/out/

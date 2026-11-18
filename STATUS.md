@@ -1,22 +1,22 @@
 # STATUS
 
-_Last updated: 2026-11-18 (session 7: Keychain, student mode removed)_
+_Last updated: 2026-11-18 (session 7: Keychain, student mode removed, nanoGPT)_
 
 Jarvis is a personal assistant and second brain over your own files. Design:
 [docs/DESIGN.md](docs/DESIGN.md). Privacy: [PRIVACY.md](PRIVACY.md).
 
-## Plan
+## Plan (build order: 7, 3, 4, 5, 6, 8)
 
 | Step | What | State |
 |---|---|---|
 | 1 | API key in the macOS Keychain (`jarvis key set/status/clear`), PRIVACY.md | **done** |
 | 2 | Remove student mode; docs mode over a configurable notes folder | **done** |
-| 3 | `jarvis watch`: macOS notification when a reminder is due; morning summary on first chat of the day | next |
+| 3 | `jarvis watch`: macOS notification when a reminder is due; morning summary on first chat of the day | **next** |
 | 4 | Repeating reminders and snooze | |
 | 5 | Session-only chat history for follow-ups (never saved, no personal data) | |
 | 6 | Merge duplicate notes; voice speaks only prose | |
-| 7 | `nanogpt/`: CPU tokenizer, dataset prep, small GPT, train with checkpoint/resume, sample, smoke run, tests | |
-| 8 | `LocalProvider` (`JARVIS_LLM_PROVIDER=local`): local open model for general answers, labelled `[Local model]`; fake-server tests only until Veritas finishes; in the evals beside Gemini | runtime choice pending |
+| 7 | `nanogpt/`: CPU tokenizer, dataset prep, small GPT, train with checkpoint/resume, sample, smoke run, tests | **done** |
+| 8 | `LocalProvider` (`JARVIS_LLM_PROVIDER=local`): local open model for general answers, labelled `[Local model]`; fake-server tests only until Veritas finishes; in the evals beside Gemini | runtime: llama.cpp, CPU only; eval runner built here |
 
 ## What exists now
 
@@ -75,6 +75,19 @@ Added:
 - `JARVIS_VOICE_VOCAB`.
 
 Kept: RAG, citations, the agent loop, safety, MCP, memory and voice.
+
+### Step 7: nanoGPT (`nanogpt/`, own venv)
+
+- `tinygpt` package:
+  - byte-level BPE tokenizer
+  - `prepare` (folder -> uint16 train/val bins)
+  - GPT with `smoke` (~0.1M), `small` (~12M) and `base` (~27M) presets
+  - `train` (AdamW, warmup + cosine, atomic checkpoints, exact `--resume`)
+  - `sample`, and `smoke`
+- CPU only, enforced in `device.py`. A test also fails if any module mentions a GPU backend.
+- Smoke run: validation loss 5.78 -> 0.61 in 300 steps (1.2 s).
+- The `small` preset trains at ~0.3 s/step (batch 16 x 256, 4 threads).
+- 43 tests, run with `cd nanogpt && .venv/bin/python -m pytest`.
 
 ## Known limits
 

@@ -1,0 +1,75 @@
+"""Dataset prep: a folder of .txt / .md files -> train.bin, val.bin, tokenizer.json, meta.json.
+
+    python -m tinygpt.prepare --input ~/notes --out data/notes --vocab-size 4096
+
+Hidden files and folders (.obsidian, .git, dot-files) are skipped. Each document ends with
+<|endoftext|>. The last `val_fraction` of the tokens is the validation split. Token ids are
+stored as uint16. Everything stays on this machine.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+
+import numpy as np
+
+from tinygpt.tokenizer import ByteBPE
+
+SUFFIXES = {".txt", ".md"}
+
+
+def collect(root: Path) -> list[Path]:
+    root = Path(root)
+    return sorted(
+        p for p in root.rglob("*")
+        if p.is_file() and p.suffix.lower() in SUFFIXES
+        and not any(part.startswith(".") for part in p.relative_to(root).parts)
+    )  # fmt: skip
+
+
+def prepare(src: Path | str, out: Path | str, vocab_size: int = 4096,
+            val_fraction: float = 0.1) -> dict:  # fmt: skip
+    if not 0 < val_fraction <= 0.5:
+        raise ValueError(f"val_fraction must be in (0, 0.5], got {val_fraction}")
+    src, out = Path(src).expanduser(), Path(out)
+    files = collect(src)
+    if not files:
+        raise ValueError(f"{src}: no .txt or .md files found")
+    texts = [f.read_text(encoding="utf-8", errors="replace") for f in files]
+    tok = ByteBPE.train("\n\n".join(texts), vocab_size)
+    if tok.vocab_size > 65535:
+        raise ValueError("vocab_size must fit in uint16")
+    ids: list[int] = []
+    for text in texts:
+        ids.extend(tok.encode(text))
+        ids.append(tok.eot)
+    arr = np.asarray(ids, dtype=np.uint16)
+    n_val = max(1, int(len(arr) * val_fraction))
+    out.mkdir(parents=True, exist_ok=True)
+    arr[:-n_val].tofile(out / "train.bin")
+    arr[-n_val:].tofile(out / "val.bin")
+    tok.save(out / "tokenizer.json")
+    meta = {"vocab_size": tok.vocab_size, "train_tokens": int(len(arr) - n_val),
+            "val_tokens": int(n_val), "files": len(files), "dtype": "uint16"}  # fmt: skip
+    (out / "meta.json").write_text(json.dumps(meta, indent=2) + "\n")
+    return meta
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(
+        prog="python -m tinygpt.prepare", description=__doc__.split("\n")[0]
+    )
+    ap.add_argument("--input", required=True, help="folder of .txt/.md files")
+    ap.add_argument("--out", required=True, help="output folder, e.g. data/notes")
+    ap.add_argument("--vocab-size", type=int, default=4096)
+    ap.add_argument("--val-fraction", type=float, default=0.1)
+    args = ap.parse_args(argv)
+    meta = prepare(args.input, args.out, args.vocab_size, args.val_fraction)
+    print(json.dumps(meta, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

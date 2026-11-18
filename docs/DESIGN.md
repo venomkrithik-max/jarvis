@@ -95,7 +95,7 @@ The reply always shows its mode. `--trace` shows the router stage and reason.
 - Audio is held in memory only.
 - `JARVIS_VOICE_VOCAB` is a decoding hint.
 
-## 7. Plan (approved 2026-11-18)
+## 7. Plan (approved 2026-11-18; build order 7, 3, 4, 5, 6, 8)
 
 1. ~~API key in the macOS Keychain, plus PRIVACY.md.~~ Done.
 2. ~~Remove student mode; docs mode over a configurable notes folder.~~ Done.
@@ -105,12 +105,14 @@ The reply always shows its mode. `--trace` shows the router stage and reason.
 5. **Session-only chat history for follow-ups:** in memory only, never saved, never containing
    personal-mode data.
 6. **Merge duplicate notes; voice speaks only prose:** lists, URLs and code are skipped.
-7. **`nanogpt/`:** CPU-only tokenizer, dataset prep, a small GPT (10-30M params), a training
-   loop with checkpoint/resume, `sample.py`, a smoke run and tests. No `NanoGPTProvider` yet.
+7. ~~**`nanogpt/`:** CPU-only tokenizer, dataset prep, a small GPT (10-30M params), a training
+   loop with checkpoint/resume, `sample.py`, a smoke run and tests.~~ Done: `nanogpt/tinygpt`,
+   in its own venv. No `NanoGPTProvider` yet.
 8. **Local open-model provider** (added 2026-11-18):
    - `LocalProvider` behind `LLMProvider`, selected with `JARVIS_LLM_PROVIDER=local` and a
-     configurable model name. The runtime (Ollama, llama.cpp or MLX) is the user's choice;
-     nothing is installed before that.
+     configurable model name. **Runtime: llama.cpp (`llama-server`), CPU only (`-ngl 0`)**,
+     chosen 2026-11-18. It's reached through its OpenAI-compatible `/v1/chat/completions`
+     API, so the code isn't tied to the runtime.
    - **No model download and no GPU use until Veritas training is finished.** Until then it's
      built and tested against a fake local server only.
    - **Text answers first.** Small models are unreliable at tool calling, so Gemini keeps the
@@ -118,8 +120,8 @@ The reply always shows its mode. `--trace` shows the router stage and reason.
      and those replies are labelled `[Local model]`.
    - **On the user's go:** suggest 2-3 current small instruction-tuned open models (about
      1-3B parameters) with size, licence and RAM needs, and ask which one to download.
-   - **Evals:** the local model joins the evals, answering the same questions as Gemini so they
-     can be compared.
+   - **Evals:** step 8 builds a small eval runner. The local model and Gemini answer the same
+     questions so they can be compared.
    - **Privacy:** notes and memory never go to the local model unless the question is clearly
      about them. PRIVACY.md will say that local answers never leave the machine.
 
@@ -130,8 +132,10 @@ The reply always shows its mode. `--trace` shows the router stage and reason.
 - Personal tools stay off MCP.
 - `psutil` is approved for laptop monitoring (not scheduled in the current plan).
 - Private GitHub remote.
-- Local model runtime for step 8: not chosen yet (proposal 2026-11-18). No install, no model
-  download and no GPU use until Veritas training is finished.
+- Local model runtime for step 8: llama.cpp, CPU only (chosen 2026-11-18). No install, no
+  model download and no GPU use until Veritas training is finished.
+- nanoGPT lives in `nanogpt/` with its own venv (torch 2.15, CPU only), kept out of Jarvis's
+  environment (chosen 2026-11-18).
 
 ## Open questions
 
