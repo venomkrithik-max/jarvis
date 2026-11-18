@@ -1,9 +1,10 @@
 """Command line: `jarvis chat | daily | tasks | memory | due | ingest | ask | fetch | stats |
-llm-check`."""
+llm-check | key`."""
 
 from __future__ import annotations
 
 import argparse
+import getpass
 import json
 import logging
 import sys
@@ -287,6 +288,43 @@ def cmd_llm_check(args, settings: Settings) -> int:
     return 0 if ok and text.strip() else 1
 
 
+def _read_secret() -> str:
+    """Hidden prompt on a terminal, else one line from stdin (`pbpaste | jarvis key set`)."""
+    if sys.stdin.isatty():
+        return getpass.getpass("Paste your Gemini API key (input hidden): ")
+    return sys.stdin.readline()
+
+
+def cmd_key(args, settings: Settings) -> int:
+    """Manage the Gemini API key in the macOS Keychain. The key is never printed."""
+    from jarvis import keychain
+
+    name = "GEMINI_API_KEY"
+    store = keychain.default_store()
+    try:
+        if args.action == "set":
+            try:
+                value = keychain.validate_secret(_read_secret())
+            except ValueError as exc:
+                print(f"Not saved: {exc}")
+                return 1
+            store.set(name, value)
+            print(f"Saved {name} to the macOS Keychain (service '{keychain.SERVICE}').")
+            print("Next: set JARVIS_LLM_PROVIDER=gemini in .env, then run `jarvis llm-check`.")
+            return 0
+        if args.action == "clear":
+            removed = store.delete(name)
+            print(f"Removed {name} from the Keychain." if removed else
+                  f"{name} wasn't in the Keychain; nothing to remove.")  # fmt: skip
+            return 0
+        _, source = keychain.resolve_secret(name, store=store)
+        print(f"{name}: {'set (' + source + ')' if source else 'not set (run `jarvis key set`)'}")
+        return 0
+    except keychain.KeychainError as exc:
+        print(f"Keychain error: {exc}")
+        return 1
+
+
 def _memory(settings: Settings):
     from jarvis.memory import MemoryStore
 
@@ -427,12 +465,19 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("llm-check", help="check the LLM provider (key, model, tool calling)")
     p.set_defaults(func=cmd_llm_check)
 
+    p = sub.add_parser("key", help="save/check/remove the Gemini API key in the macOS Keychain")
+    p.add_argument("action", choices=["set", "status", "clear"])
+    p.set_defaults(func=cmd_key)
+
     args = parser.parse_args(argv)
     logging.basicConfig(
         level=logging.INFO if args.verbose else logging.WARNING,
         format="%(levelname)s %(name)s: %(message)s",
     )
     settings = Settings.from_env()
+    for name in settings.ignored_secrets:
+        print(f"warning: {name} in .env is ignored. Save it with `jarvis key set`, then delete "
+              f"that line from .env.", file=sys.stderr)  # fmt: skip
     try:
         return args.func(args, settings)
     except ProviderError as exc:  # plain message, no traceback

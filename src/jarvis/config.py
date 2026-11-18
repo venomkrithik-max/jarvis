@@ -1,4 +1,8 @@
-"""Runtime settings, read from the environment (and an optional .env file)."""
+"""Runtime settings, read from the environment (and an optional .env file).
+
+.env holds settings only. Secret names (keychain.SECRET_NAMES) found there are ignored and
+reported, so a plain-text API key is never used; keys live in the macOS Keychain.
+"""
 
 from __future__ import annotations
 
@@ -6,9 +10,34 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
-from dotenv import load_dotenv
+from dotenv import dotenv_values, find_dotenv
 
+from jarvis.keychain import SECRET_NAMES
 from jarvis.llm.base import PROVIDERS
+
+
+def _dotenv_path() -> Path | None:
+    found = find_dotenv(usecwd=True) or find_dotenv()
+    return Path(found) if found else None
+
+
+def load_env_file(path: Path | None = None) -> list[str]:
+    """Load .env into os.environ without overriding real env vars, skipping secrets.
+
+    Returns the secret names that were present with a value (and ignored), for a warning.
+    """
+    path = path if path is not None else _dotenv_path()
+    if path is None or not Path(path).is_file():
+        return []
+    ignored: list[str] = []
+    for key, value in dotenv_values(path).items():
+        if key in SECRET_NAMES:
+            if (value or "").strip():
+                ignored.append(key)
+            continue
+        if value is not None and key not in os.environ:
+            os.environ[key] = value
+    return ignored
 
 
 def _choice(name: str, allowed: tuple[str, ...], default: str) -> str:
@@ -30,6 +59,7 @@ class Settings:
     max_turns: int
     mcp_confirm: str
     whisper_model: str = "base.en"
+    ignored_secrets: tuple[str, ...] = ()
 
     @property
     def raw_dir(self) -> Path:
@@ -57,7 +87,7 @@ class Settings:
 
     @classmethod
     def from_env(cls) -> Settings:
-        load_dotenv()
+        ignored = tuple(load_env_file())
         env = os.environ.get
         return cls(
             data_dir=Path(env("JARVIS_DATA_DIR", "data")),
@@ -72,4 +102,5 @@ class Settings:
             whisper_model=_choice(
                 "JARVIS_WHISPER_MODEL", ("tiny.en", "base.en", "small.en"), "base.en"
             ),  # fmt: skip
+            ignored_secrets=ignored,
         )

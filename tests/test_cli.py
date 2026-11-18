@@ -71,7 +71,7 @@ def test_provider_errors_print_a_plain_message(data_dir, monkeypatch, capsys):
     from jarvis.llm.base import ProviderError
 
     def broken(name):
-        raise ProviderError("GEMINI_API_KEY is not set. Put it in .env (see .env.example).")
+        raise ProviderError("GEMINI_API_KEY is not set. Run `jarvis key set`.")
 
     monkeypatch.setattr("jarvis.llm.get_provider", broken)
     assert cli.main(["chat", "When is the exam fee due?"]) == 1
@@ -102,6 +102,93 @@ def test_llm_check_reports_failure(data_dir, monkeypatch, capsys):
     monkeypatch.setattr("jarvis.llm.get_provider", broken)
     assert cli.main(["llm-check"]) == 1
     assert "401" in capsys.readouterr().out
+
+
+# ---- API key in the Keychain ---------------------------------------------------------------
+
+FAKE_KEY = "AIzaFAKE-key_0123456789abcdefghijkl"
+
+
+def test_key_set_reads_hidden_input_and_saves_to_keychain(data_dir, monkeypatch, capsys):
+    from jarvis import keychain
+
+    asked: list[str] = []
+    monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: True, raising=False)
+    monkeypatch.setattr(cli.getpass, "getpass", lambda prompt="": asked.append(prompt) or FAKE_KEY)
+    assert cli.main(["key", "set"]) == 0
+    assert keychain.default_store().get("GEMINI_API_KEY") == FAKE_KEY
+    out = capsys.readouterr()
+    assert asked and "Keychain" in out.out
+    assert FAKE_KEY not in out.out + out.err
+
+
+def test_key_set_from_piped_stdin(data_dir, monkeypatch):
+    import io
+
+    from jarvis import keychain
+
+    monkeypatch.setattr(cli.sys, "stdin", io.StringIO(FAKE_KEY + "\n"))
+    assert cli.main(["key", "set"]) == 0
+    assert keychain.default_store().get("GEMINI_API_KEY") == FAKE_KEY
+
+
+def test_key_set_rejects_bad_input_without_echoing_it(data_dir, monkeypatch, capsys):
+    from jarvis import keychain
+
+    monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: True, raising=False)
+    monkeypatch.setattr(cli.getpass, "getpass", lambda prompt="": "not a key 0123456789")
+    assert cli.main(["key", "set"]) == 1
+    assert keychain.default_store().get("GEMINI_API_KEY") is None
+    out = capsys.readouterr()
+    assert "0123456789" not in out.out + out.err
+
+
+def test_key_status_and_clear(data_dir, capsys):
+    from jarvis import keychain
+
+    assert cli.main(["key", "status"]) == 0
+    assert "not set" in capsys.readouterr().out
+    keychain.default_store().set("GEMINI_API_KEY", FAKE_KEY)
+    cli.main(["key", "status"])
+    out = capsys.readouterr().out
+    assert "Keychain" in out and FAKE_KEY not in out
+    assert cli.main(["key", "clear"]) == 0
+    assert keychain.default_store().get("GEMINI_API_KEY") is None
+    assert "Removed" in capsys.readouterr().out
+    assert cli.main(["key", "clear"]) == 0
+    assert "nothing to remove" in capsys.readouterr().out
+
+
+def test_llm_check_reports_where_the_key_came_from(data_dir, monkeypatch, capsys):
+    from jarvis import keychain
+
+    keychain.default_store().set("GEMINI_API_KEY", FAKE_KEY)
+    monkeypatch.setenv("JARVIS_LLM_PROVIDER", "gemini")
+    seen = {}
+
+    def fake_chat(self, system, messages, tools=None):
+        from jarvis.llm.base import LLMResponse, ToolCall
+
+        seen["key"] = self._client.headers["x-goog-api-key"]
+        if tools:
+            return LLMResponse("", [ToolCall("1", "search_docs", {"query": "x"})])
+        return LLMResponse("OK", [])
+
+    monkeypatch.setattr("jarvis.llm.gemini.GeminiProvider.chat", fake_chat)
+    assert cli.main(["llm-check"]) == 0
+    out = capsys.readouterr().out
+    assert "key_source='Keychain'" in out and FAKE_KEY not in out
+    assert seen["key"] == FAKE_KEY
+
+
+def test_key_left_in_dotenv_warns_and_is_ignored(data_dir, monkeypatch, tmp_path, capsys):
+    env = tmp_path / ".env"
+    env.write_text(f"GEMINI_API_KEY={FAKE_KEY}\n")
+    monkeypatch.setattr("jarvis.config._dotenv_path", lambda: env)
+    assert cli.main(["key", "status"]) == 0
+    out = capsys.readouterr()
+    assert "GEMINI_API_KEY in .env is ignored" in out.err and "jarvis key set" in out.err
+    assert "not set" in out.out and FAKE_KEY not in out.out + out.err
 
 
 # ---- step 1: modes in chat ------------------------------------------------------------------

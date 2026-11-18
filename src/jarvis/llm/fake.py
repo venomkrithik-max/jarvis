@@ -21,8 +21,8 @@ from jarvis.prompts import NOT_FOUND, SEARCH_NUDGE, is_nudge
 __all__ = ["NOT_FOUND", "OFFLINE_GENERAL", "FakeProvider", "ScriptExhaustedError", "tool_call"]
 
 OFFLINE_GENERAL = (
-    "(Offline test provider: no general knowledge. Set JARVIS_LLM_PROVIDER=gemini and "
-    "GEMINI_API_KEY in .env for real answers.)"
+    "(Offline test provider: no general knowledge. Run `jarvis key set` and set "
+    "JARVIS_LLM_PROVIDER=gemini in .env for real answers.)"
 )
 
 ScriptStep = LLMResponse | Callable[[str, list[Message], list[ToolSpec]], LLMResponse]

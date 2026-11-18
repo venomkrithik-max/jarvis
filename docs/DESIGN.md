@@ -120,8 +120,9 @@ avoid that (see open questions).
 - It goes in `llm/<name>.py` behind `LLMProvider`, registered in `get_provider()`, and maps our
   `ToolSpec` and `ToolCall` types to the provider's tool-calling format.
 - It gets timeouts, a single retry on transient errors, and errors returned as plain messages.
-- Keys come **only** from `.env` or the environment, are never logged or put into prompts, and
-  `.env.example` gets the variable name only.
+- Keys live in the **macOS Keychain** (`jarvis key set|status|clear`), with an exported shell
+  variable as an override. A key in `.env` is ignored with a warning. Keys are never logged or
+  put into prompts. See PRIVACY.md.
 - `FakeProvider` stays the default for tests and CI. One opt-in `live` smoke test is skipped
   when no key is set.
 

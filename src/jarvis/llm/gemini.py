@@ -1,7 +1,8 @@
 """Google Gemini provider (REST `generateContent` over httpx; no SDK).
 
-- Key: GEMINI_API_KEY from the environment or .env only. It is sent in the `x-goog-api-key`
-  header (never the URL) and never logged, repr'd or put into prompts or error messages.
+- Key: GEMINI_API_KEY from the macOS Keychain (`jarvis key set`), or exported in the shell;
+  never from .env. It is sent in the `x-goog-api-key` header (never the URL) and never logged,
+  repr'd or put into prompts or error messages.
 - Model: JARVIS_GEMINI_MODEL (default below). Model names change often; override freely.
 - Tool calling: ToolSpec -> functionDeclarations (schema trimmed to what Gemini accepts; our own
   validate_args still enforces the full schema). The model's reply parts are returned as
@@ -21,7 +22,6 @@ from collections.abc import Callable
 from typing import Any
 
 import httpx
-from dotenv import load_dotenv
 
 from jarvis.llm.base import LLMResponse, Message, ProviderError, ToolCall, ToolSpec
 
@@ -78,10 +78,14 @@ class GeminiProvider:
         transport: httpx.BaseTransport | None = None,
         sleep: Callable[[float], None] = time.sleep,
         base_url: str = BASE_URL,
+        key_source: str = "argument",
     ) -> None:
         if not api_key:
-            raise ProviderError("GEMINI_API_KEY is not set. Put it in .env (see .env.example).")
+            raise ProviderError(
+                "GEMINI_API_KEY is not set. Run `jarvis key set` to save it in the macOS Keychain."
+            )
         self.model = model
+        self.key_source = key_source
         self.max_retries = max_retries
         self._sleep = sleep
         self._url = f"{base_url}/models/{model}:generateContent"
@@ -93,14 +97,19 @@ class GeminiProvider:
 
     @classmethod
     def from_env(cls) -> GeminiProvider:
-        load_dotenv()
+        from jarvis.config import load_env_file
+        from jarvis.keychain import resolve_secret
+
+        load_env_file()  # settings only; a key in .env is ignored
+        key, source = resolve_secret("GEMINI_API_KEY")
         return cls(
-            api_key=os.environ.get("GEMINI_API_KEY", "").strip(),
+            api_key=key or "",
             model=os.environ.get("JARVIS_GEMINI_MODEL", "").strip() or DEFAULT_MODEL,
+            key_source=source or "none",
         )
 
     def __repr__(self) -> str:  # never show the key
-        return f"GeminiProvider(model={self.model!r})"
+        return f"GeminiProvider(model={self.model!r}, key_source={self.key_source!r})"
 
     # ---- request building -------------------------------------------------------------------
 
@@ -185,7 +194,7 @@ class GeminiProvider:
     def _explain(self, resp: httpx.Response) -> str:
         code, msg = resp.status_code, self._api_message(resp)
         if code in (401, 403):
-            return f"Gemini rejected the request ({code}): check GEMINI_API_KEY in .env. {msg}"
+            return f"Gemini rejected the request ({code}): check the key (`jarvis key set`). {msg}"
         if code == 404:
             return (f"Gemini model {self.model!r} not found ({code}): set JARVIS_GEMINI_MODEL to a "
                     f"current model name. {msg}")  # fmt: skip

@@ -11,6 +11,18 @@ from jarvis.rag.store import VectorStore
 FIXTURES = Path(__file__).parent / "fixtures"
 
 
+@pytest.fixture(autouse=True)
+def _no_real_keychain(request, monkeypatch):
+    """Tests never read or write the real Keychain or see an exported key (live tests excepted)."""
+    if request.node.get_closest_marker("live"):
+        return
+    from jarvis import keychain
+
+    store = keychain.MemoryKeyStore()
+    monkeypatch.setattr(keychain, "default_store", lambda: store)
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+
+
 def _pdf_escape(s: str) -> str:
     return s.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
 

@@ -4,7 +4,6 @@ All offline via httpx.MockTransport. The one live test is marked `live` and skip
 """
 
 import json
-import os
 
 import httpx
 import pytest
@@ -207,7 +206,7 @@ def test_network_error_is_retried_then_reported():
 
 @pytest.mark.parametrize(
     ("status", "needle"),
-    [(400, "bad field"), (401, "GEMINI_API_KEY"), (403, "GEMINI_API_KEY"),
+    [(400, "bad field"), (401, "jarvis key set"), (403, "jarvis key set"),
      (404, "JARVIS_GEMINI_MODEL")],
 )  # fmt: skip
 def test_client_errors_are_not_retried_and_are_explained(status, needle):
@@ -232,20 +231,35 @@ def test_empty_candidate_is_an_error():
 # ---- configuration --------------------------------------------------------------------------
 
 
-def test_missing_key_is_a_clear_error(monkeypatch):
-    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
-    monkeypatch.setattr("jarvis.llm.gemini.load_dotenv", lambda *a, **k: False)
-    with pytest.raises(ProviderError, match="GEMINI_API_KEY.*\\.env"):
+def test_missing_key_points_to_jarvis_key_set():
+    with pytest.raises(ProviderError, match="jarvis key set"):
         get_provider("gemini")
 
 
-def test_get_provider_reads_key_and_model_from_env(monkeypatch):
-    monkeypatch.setattr("jarvis.llm.gemini.load_dotenv", lambda *a, **k: False)
-    monkeypatch.setenv("GEMINI_API_KEY", KEY)
+def test_get_provider_reads_key_from_keychain_and_model_from_env(monkeypatch):
+    from jarvis import keychain
+
+    keychain.default_store().set("GEMINI_API_KEY", KEY)
     monkeypatch.setenv("JARVIS_GEMINI_MODEL", "gemini-x")
     p = get_provider("gemini")
     assert isinstance(p, GeminiProvider) and p.model == "gemini-x"
-    assert KEY not in repr(p) and KEY not in str(vars(p).get("model"))
+    assert p.key_source == "Keychain"
+    assert KEY not in repr(p) and "Keychain" in repr(p)
+
+
+def test_exported_env_key_overrides_keychain(monkeypatch):
+    from jarvis import keychain
+
+    keychain.default_store().set("GEMINI_API_KEY", "keychain-" + KEY)
+    monkeypatch.setenv("GEMINI_API_KEY", KEY)
+    assert get_provider("gemini").key_source == "environment"
+
+
+def test_key_in_dotenv_is_ignored(tmp_path, monkeypatch):
+    (tmp_path / ".env").write_text(f"GEMINI_API_KEY={KEY}\n")
+    monkeypatch.setattr("jarvis.config._dotenv_path", lambda: tmp_path / ".env")
+    with pytest.raises(ProviderError, match="jarvis key set"):
+        get_provider("gemini")
 
 
 def test_unknown_provider_lists_choices():
@@ -275,8 +289,11 @@ def test_agent_runs_end_to_end_on_mocked_gemini(tools, clock, profile_path):
 
 
 @pytest.mark.live
-@pytest.mark.skipif(not os.environ.get("GEMINI_API_KEY"), reason="GEMINI_API_KEY not set")
 def test_live_gemini_tool_call_round_trip():
+    from jarvis.keychain import resolve_secret
+
+    if resolve_secret("GEMINI_API_KEY")[0] is None:
+        pytest.skip("no Gemini key (jarvis key set, or export GEMINI_API_KEY)")
     p = get_provider("gemini")
     first = p.chat("Use the tool.", [Message("user", "Search the docs for 'exam fee'.")], [SPEC])
     assert first.tool_calls and first.tool_calls[0].name == "search_docs"
