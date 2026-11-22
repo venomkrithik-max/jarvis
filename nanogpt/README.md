@@ -25,6 +25,24 @@ It writes a synthetic corpus, prepares it, trains the `smoke` preset (~0.1M para
 samples. On an M4, validation loss falls from 5.78 (random guessing) to about 0.6 in roughly
 1 s.
 
+## Train on TinyStories (public, 22.5 MB)
+
+`TinyStoriesV2-GPT4-valid.txt` from Hugging Face `roneneldan/TinyStories` (CDLA-Sharing-1.0):
+27,630 short stories separated by the literal text `<|endoftext|>`. Kept in
+`data/raw/tinystories/` (gitignored).
+
+```bash
+.venv/bin/python -m tinygpt.prepare --input data/raw/tinystories --out data/tinystories \
+    --vocab-size 4096 --split-on "<|endoftext|>"          # ~40 s: 5.0M train / 0.56M val tokens
+.venv/bin/python -m tinygpt.train --data data/tinystories --out out/tinystories --preset small \
+    --max-iters 5000 --lr-decay-iters 5000 --threads 4    # ~25 min at ~0.3 s/step
+.venv/bin/python -m tinygpt.sample --ckpt out/tinystories/ckpt.pt --prompt "Once upon a time" \
+    --tokens 200 --seed 1
+```
+
+`--split-on` makes each story its own document ending in the real end-of-text token, so the
+separator isn't learned as text.
+
 ## Train on your own text
 
 ```bash

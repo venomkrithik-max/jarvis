@@ -3,7 +3,10 @@
     python -m tinygpt.prepare --input ~/notes --out data/notes --vocab-size 4096
 
 Hidden files and folders (.obsidian, .git, dot-files) are skipped. Each document ends with
-<|endoftext|>. The last `val_fraction` of the tokens is the validation split. Token ids are
+<|endoftext|>. A document is one file, or with `--split-on SEP` each piece of a file between
+literal SEP strings (TinyStories separates stories with the text "<|endoftext|>"), so the
+separator becomes the real end-of-text token instead of being learned as text.
+The last `val_fraction` of the tokens is the validation split. Token ids are
 stored as uint16. Everything stays on this machine.
 """
 
@@ -30,7 +33,7 @@ def collect(root: Path) -> list[Path]:
 
 
 def prepare(src: Path | str, out: Path | str, vocab_size: int = 4096,
-            val_fraction: float = 0.1) -> dict:  # fmt: skip
+            val_fraction: float = 0.1, split_on: str | None = None) -> dict:  # fmt: skip
     if not 0 < val_fraction <= 0.5:
         raise ValueError(f"val_fraction must be in (0, 0.5], got {val_fraction}")
     src, out = Path(src).expanduser(), Path(out)
@@ -38,6 +41,11 @@ def prepare(src: Path | str, out: Path | str, vocab_size: int = 4096,
     if not files:
         raise ValueError(f"{src}: no .txt or .md files found")
     texts = [f.read_text(encoding="utf-8", errors="replace") for f in files]
+    if split_on:
+        texts = [doc.strip() for t in texts for doc in t.split(split_on)]
+        texts = [t for t in texts if t]
+        if not texts:
+            raise ValueError(f"{src}: nothing left after splitting on {split_on!r}")
     tok = ByteBPE.train("\n\n".join(texts), vocab_size)
     if tok.vocab_size > 65535:
         raise ValueError("vocab_size must fit in uint16")
@@ -52,7 +60,8 @@ def prepare(src: Path | str, out: Path | str, vocab_size: int = 4096,
     arr[-n_val:].tofile(out / "val.bin")
     tok.save(out / "tokenizer.json")
     meta = {"vocab_size": tok.vocab_size, "train_tokens": int(len(arr) - n_val),
-            "val_tokens": int(n_val), "files": len(files), "dtype": "uint16"}  # fmt: skip
+            "val_tokens": int(n_val), "files": len(files), "documents": len(texts),
+            "dtype": "uint16"}  # fmt: skip
     (out / "meta.json").write_text(json.dumps(meta, indent=2) + "\n")
     return meta
 
@@ -65,8 +74,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--out", required=True, help="output folder, e.g. data/notes")
     ap.add_argument("--vocab-size", type=int, default=4096)
     ap.add_argument("--val-fraction", type=float, default=0.1)
+    ap.add_argument(
+        "--split-on", help='literal document separator inside files, e.g. "<|endoftext|>"'
+    )
     args = ap.parse_args(argv)
-    meta = prepare(args.input, args.out, args.vocab_size, args.val_fraction)
+    meta = prepare(args.input, args.out, args.vocab_size, args.val_fraction, args.split_on)
     print(json.dumps(meta, indent=2))
     return 0
 

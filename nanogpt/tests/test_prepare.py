@@ -56,3 +56,39 @@ def test_bad_val_fraction(tmp_path):
     src = make_corpus(tmp_path / "notes")
     with pytest.raises(ValueError, match="val_fraction"):
         prepare(src, tmp_path / "data", vocab_size=300, val_fraction=0.9)
+
+
+def all_ids(out):
+    return np.concatenate([np.fromfile(out / f, dtype=np.uint16) for f in ("train.bin", "val.bin")])
+
+
+def test_split_on_turns_a_literal_separator_into_end_of_text(tmp_path):
+    # TinyStories-style: many stories in one file, separated by the literal "<|endoftext|>".
+    src = tmp_path / "stories"
+    src.mkdir()
+    story = "Once upon a time there was a little dog. The dog was happy. "
+    (src / "s.txt").write_text(
+        "\n<|endoftext|>\n".join([story * 5, story * 4, "", story * 3]) + "\n<|endoftext|>\n"
+    )
+    meta = prepare(src, tmp_path / "data", vocab_size=300, split_on="<|endoftext|>")
+    ids = all_ids(tmp_path / "data")
+    tok = ByteBPE.load(tmp_path / "data" / "tokenizer.json")
+    assert int((ids == tok.eot).sum()) == 3 and meta["documents"] == 3  # empty pieces dropped
+    assert "endoftext" not in tok.decode(ids.tolist())  # never learned as text
+    assert int(ids[-1]) == tok.eot
+
+
+def test_without_split_on_each_file_is_one_document(tmp_path):
+    meta = prepare(make_corpus(tmp_path / "notes"), tmp_path / "data", vocab_size=300)
+    assert meta["documents"] == 2
+
+
+def test_split_on_from_the_command_line(tmp_path):
+    from tinygpt.prepare import main
+
+    src = tmp_path / "s"
+    src.mkdir()
+    (src / "a.txt").write_text("one story here. " * 20 + "|SEP|" + "two story there. " * 20)
+    assert main(["--input", str(src), "--out", str(tmp_path / "d"), "--vocab-size", "280",
+                 "--split-on", "|SEP|"]) == 0  # fmt: skip
+    assert json.loads((tmp_path / "d" / "meta.json").read_text())["documents"] == 2
