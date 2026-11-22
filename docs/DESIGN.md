@@ -153,5 +153,6 @@ The reply always shows its mode. `--trace` shows the router stage and reason.
 
 ## Open questions
 
-- Evals: `evals/golden.jsonl` (uncommitted) still holds student-mode items. It needs
-  docs-mode items written against real notes before an eval runner is worth building.
+- Evals: docs items run on public eval notes only (`evals/notes/`), never personal notes,
+  because the passages go to Gemini too. Both providers saturate the current 9 docs
+  questions; harder multi-passage questions are the next step.

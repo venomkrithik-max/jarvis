@@ -1,6 +1,6 @@
 # STATUS
 
-_Last updated: 2026-11-22 (session 7: Keychain, student mode removed, nanoGPT, steps 3-8; Gemini verified)_
+_Last updated: 2026-11-22 (session 8: local model running, docs/personal eval, TinyStories training)_
 
 Jarvis is a personal assistant and second brain over your own files. Design:
 [docs/DESIGN.md](docs/DESIGN.md). Privacy: [PRIVACY.md](PRIVACY.md).
@@ -16,7 +16,7 @@ Jarvis is a personal assistant and second brain over your own files. Design:
 | 5 | Session-only chat history for follow-ups (never saved, no personal data) | **done** |
 | 6 | Merge duplicate notes; voice speaks only prose | **done** |
 | 7 | `nanogpt/`: CPU tokenizer, dataset prep, small GPT, train with checkpoint/resume, sample, smoke run, tests | **done** |
-| 8 | `LocalProvider` (`JARVIS_LLM_PROVIDER=local`): local open model for general answers, labelled `[Local model]`; fake-server tests only until Veritas finishes; in the evals beside Gemini | **done** (fake-server tested; no model yet) |
+| 8 | `LocalProvider` (`JARVIS_LLM_PROVIDER=local`): local open model for general answers, labelled `[Local model]`; in the evals beside Gemini | **done**: Qwen3.5 4B running, checked for real |
 
 ## What exists now
 
@@ -46,7 +46,9 @@ Jarvis is a personal assistant and second brain over your own files. Design:
   Keychain only.
 - **Reminders that go off:** `jarvis watch` (macOS notifications), plus a morning summary
   on the first chat of the day. Repeating reminders and snooze.
-- **Tests:** 590 fast tests pass (plus 1 slow, 1 live), and ruff is clean. nanogpt has 43
+- **Local model:** Qwen3.5 4B (Q4_K_M) in llama.cpp's `llama-server` on the Metal GPU,
+  loopback only. General answers with `JARVIS_GENERAL_PROVIDER=local`.
+- **Tests:** 633 fast tests pass (plus 1 slow, 1 live), and ruff is clean. nanogpt has 46
   of its own.
 
 ## Session 7 (2026-11-18)
@@ -173,6 +175,47 @@ Kept: RAG, citations, the agent loop, safety, MCP, memory and voice.
 This was the first real-API run of the Gemini adapter (only mocks before). `.env` now has
 `JARVIS_LLM_PROVIDER=gemini`.
 
+## Session 8 (2026-11-22): Veritas finished
+
+### Local model running
+- Hardware: MacBook Air M4, 16 GB RAM, 36 GB free disk. Chosen from three proposals:
+  **Qwen3.5 4B Q4_K_M** (2.74 GB, Apache-2.0, `unsloth/Qwen3.5-4B-GGUF`), over Phi-4-mini and
+  Qwen3.5 2B. Runtime: `brew install llama.cpp` (1.0.0). GPU allowed now that Veritas is done.
+- Model in `data/models/llm/` (gitignored), SHA-256 checked against Hugging Face.
+- `llama-server -m data/models/llm/Qwen3.5-4B-Q4_K_M.gguf --host 127.0.0.1 --port 8080 -c 8192`
+- Qwen3.5 thinks by default: the provider now switches thinking off per request and strips
+  any `<think>` text (commit 64e016f).
+- `JARVIS_LLM_PROVIDER=local jarvis llm-check`: text reply ok (1.2 s), tool call skipped
+  (text-only). A real general chat came back labelled `[Local model]` with no thinking text.
+- Speed: ~18 tokens/s generation, ~52 tokens/s prompt, measured while nanoGPT trained on the
+  CPU.
+
+### Eval: docs and personal (evals/notes.jsonl)
+- Docs questions run only on public eval notes (`evals/notes/`, marked `.public-eval-notes`);
+  the eval refuses the personal notes folder, `data/`, symlinks into them, and unmarked
+  folders. Checked for real: `--eval-notes data/notes` is refused.
+- Results (2026-11-22): **Gemini 12/12, local 12/12** (docs 9/9 each, personal 3/3 stay local
+  with zero model calls). Mean latency: Gemini 5.3 s, local 3.3 s. Every docs answer cited the
+  right file, and both said "I couldn't find this" for the unanswerable question.
+- One local answer was muddled but scored a hit (repeat-min: "allows ... less than 5 minutes,
+  but such intervals are refused"). The questions are easy enough that both saturate; harder
+  multi-passage questions would separate them.
+- General set (evals/general.jsonl): local 12/12; Gemini 9/12, the 3 misses being 429
+  free-tier quota errors, not wrong answers.
+
+### nanoGPT on TinyStories
+- `TinyStoriesV2-GPT4-valid.txt` (22.5 MB, CDLA-Sharing-1.0) in `nanogpt/data/raw/`.
+- New `prepare --split-on "<|endoftext|>"` so the literal separator becomes the real
+  end-of-text token (commit 5d64d91): 27,630 stories, 5.0M train / 0.56M val tokens, 40 s.
+- Training: `small` preset (12.3M parameters), 5,000 steps, CPU, 4 threads: 38.7 min
+  (~0.46 s/step, sharing the machine with the model download, llama-server and the evals).
+- Validation loss 8.39 -> 3.78 (step 200) -> 2.65 (1,000) -> 2.10 (2,800) -> **1.92** (5,000),
+  still falling at the end; train 1.73. The small train/val gap means it was only starting
+  to memorise.
+- Samples (`--prompt "Once upon a time"`): grammatical simple stories with names, dialogue and
+  a moral, but the plot drifts (a character meets someone with her own name, "Lily was rude"
+  after "Lily was polite"). Expected for 12M parameters and 5M tokens.
+
 ## Known limits
 
 - The offline fake provider has no general knowledge, and without a classifier only explicit
@@ -180,9 +223,13 @@ This was the first real-API run of the Gemini adapter (only mocks before). `.env
 - The test fixtures are synthetic student-style documents (a circular, a scholarship page, an
   internship PDF). They only exercise RAG and citations; replacing them with notes-style
   fixtures is optional cleanup.
-- `evals/golden.jsonl` (uncommitted, yours) still has 13 student-mode items. The new runner
-  only uses `evals/general.jsonl`; docs-mode items need your real notes.
-- The local model path is tested only against fake servers (no model until Veritas is done).
+- `evals/golden.jsonl` (committed for reference) still has 13 student-mode items; the runner
+  uses `evals/general.jsonl` and `evals/notes.jsonl`.
+- `llama-server` warns that it has no API key and allows all CORS origins: a web page open in
+  your browser could send it requests on 127.0.0.1:8080. Stop the server when you're not using
+  it. A follow-up could start it with `--api-key` and have Jarvis send the key from the
+  Keychain.
+- Gemini's free tier hits 429 quota errors on back-to-back eval runs.
 - MCP in Claude Desktop hasn't been tested (it needs your Desktop config).
 
 ## Next session
@@ -191,8 +238,7 @@ This was the first real-API run of the Gemini adapter (only mocks before). `.env
    Done 2026-11-22: passed.
 2. You: put notes in `data/notes/` (or set `JARVIS_NOTES_DIR`), then run `jarvis ingest`.
 3. You: run `jarvis watch` in a terminal tab; allow Script Editor notifications if none show.
-4. When Veritas training is finished, say go: I suggest 2-3 small open models (about 1-3B,
-   with size, licence and RAM), you pick one, and only then is anything downloaded.
-   Then `jarvis eval --providers gemini,local`.
+4. ~~Local model.~~ Done 2026-11-22 (Qwen3.5 4B). Re-run the 3 general questions Gemini lost
+   to quota errors.
 5. Optional: docs-mode eval items written against your real notes (replacing the stale
    `evals/golden.jsonl`), and notes-style test fixtures.
