@@ -1,6 +1,6 @@
 # STATUS
 
-_Last updated: 2026-11-18 (session 7: Keychain, student mode removed, nanoGPT)_
+_Last updated: 2026-11-22 (session 7: Keychain, student mode removed, nanoGPT, steps 3-8; Gemini verified)_
 
 Jarvis is a personal assistant and second brain over your own files. Design:
 [docs/DESIGN.md](docs/DESIGN.md). Privacy: [PRIVACY.md](PRIVACY.md).
@@ -163,6 +163,16 @@ Kept: RAG, citations, the agent loop, safety, MCP, memory and voice.
   `llm-check` explains how to start the server CPU-only, and a LAN URL is refused.
 - No model downloaded, nothing installed, no GPU used.
 
+### Real Gemini check (2026-11-22)
+
+`jarvis llm-check` against the real API passed:
+- `key_source='Keychain'`: the key is read from the macOS Keychain, not `.env`.
+- Text reply ok (3.2 s).
+- Tool call ok (8.4 s): Gemini called `search_docs` in the expected format.
+
+This was the first real-API run of the Gemini adapter (only mocks before). `.env` now has
+`JARVIS_LLM_PROVIDER=gemini`.
+
 ## Known limits
 
 - The offline fake provider has no general knowledge, and without a classifier only explicit
@@ -173,12 +183,12 @@ Kept: RAG, citations, the agent loop, safety, MCP, memory and voice.
 - `evals/golden.jsonl` (uncommitted, yours) still has 13 student-mode items. The new runner
   only uses `evals/general.jsonl`; docs-mode items need your real notes.
 - The local model path is tested only against fake servers (no model until Veritas is done).
-- Not yet verified against the real Gemini API (no key saved yet).
 - MCP in Claude Desktop hasn't been tested (it needs your Desktop config).
 
 ## Next session
 
-1. You: `jarvis key set`, `JARVIS_LLM_PROVIDER=gemini` in `.env`, then `jarvis llm-check`.
+1. ~~You: `jarvis key set`, `JARVIS_LLM_PROVIDER=gemini` in `.env`, then `jarvis llm-check`.~~
+   Done 2026-11-22: passed.
 2. You: put notes in `data/notes/` (or set `JARVIS_NOTES_DIR`), then run `jarvis ingest`.
 3. You: run `jarvis watch` in a terminal tab; allow Script Editor notifications if none show.
 4. When Veritas training is finished, say go: I suggest 2-3 small open models (about 1-3B,
