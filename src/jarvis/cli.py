@@ -128,7 +128,9 @@ def build_assistant(settings: Settings, confirm):
 
 
 def print_reply(reply, trace: bool = False) -> None:
-    print(reply.render())
+    from jarvis.textfmt import plain_text
+
+    print(f"{reply.label} {plain_text(reply.text)}")  # label after: a leading bullet stays a bullet
     shown = reply.citations or (reply.sources if reply.stop_reason == "unverified" else [])
     if shown:
         print("\nSources:" if reply.citations else "\nRetrieved (unverified):")

@@ -29,6 +29,7 @@ import numpy as np
 from jarvis.agent.safety import Verdict
 from jarvis.llm.base import ProviderError, ToolCall
 from jarvis.prompts import GENERAL_LABEL
+from jarvis.textfmt import plain_text
 
 SAMPLE_RATE = 16_000
 SILENCE_LEVEL = 1e-4
@@ -87,6 +88,7 @@ def speakable(text: str) -> str:
     marks. A Markdown link reads as its text; short inline code reads without backticks.
     """
     text = re.sub(r"^\[(?:docs|general|personal)(?: -> general)?\]\s*", "", text.strip())
+    text = plain_text(text)
     text = text.replace("[Local model] ", "From the local model. ")
     text = text.replace(GENERAL_LABEL, "General answer, not from your documents.")
     text = _FENCE.sub(f"\n{_CODE_MARK}\n", text)
@@ -197,7 +199,7 @@ class VoiceSession:
             except ProviderError as exc:
                 self.tell(f"LLM provider error: {exc}")
                 continue
-            self.print_fn(reply.render())
+            self.print_fn(f"{reply.label} {plain_text(reply.text)}")
             for c in reply.citations:
                 self.print_fn("  " + c.label())
             self.speaker.say(speakable(reply.render()))
