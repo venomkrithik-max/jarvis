@@ -6,7 +6,8 @@ local index (Chroma + CPU embeddings). The LLM is pluggable: an offline fake for
 Gemini. Progress and plans are in [STATUS.md](STATUS.md), the design in
 [docs/DESIGN.md](docs/DESIGN.md), and what leaves your machine in [PRIVACY.md](PRIVACY.md).
 
-Nothing here uses the GPU: embeddings, speech-to-text and everything else run on the CPU.
+Jarvis itself runs on the CPU (embeddings, speech-to-text). Only the optional local model
+(llama.cpp) uses the GPU, and `-ngl 0` keeps that on the CPU too.
 
 ## Setup
 
@@ -195,27 +196,31 @@ jarvis llm-check               # shows where the key came from, then a text repl
 - Transient errors (429/5xx/network) get one retry. Anything else becomes one plain message,
   such as a bad key, an unknown model name or a blocked prompt.
 
-## Local model (llama.cpp, CPU only)
+## Local model (llama.cpp)
 
 Jarvis can send general-mode answers to an open model running on your Mac through llama.cpp's
 `llama-server`, while docs mode stays on Gemini. Small models are unreliable at tool calling,
 so the local provider is text-only.
 
 ```bash
-# Later, once a model is chosen and downloaded (nothing is installed by Jarvis):
-llama-server -m ~/models/MODEL.gguf -ngl 0 --port 8080      # -ngl 0 = CPU only
+# brew install llama.cpp; the model is Qwen3.5 4B Q4_K_M (2.74 GB, Apache-2.0), kept in
+# data/models/llm/ (gitignored). Jarvis never downloads models itself.
+llama-server -m data/models/llm/Qwen3.5-4B-Q4_K_M.gguf --port 8080 -c 8192
+#   Metal GPU by default on Apple silicon; add -ngl 0 to keep it on the CPU.
 
 # in .env:
 #   JARVIS_LLM_PROVIDER=gemini          # docs mode (tools) stays on Gemini
 #   JARVIS_GENERAL_PROVIDER=local       # general answers from the local model
 #   JARVIS_LOCAL_URL=http://127.0.0.1:8080/v1   # default
-#   JARVIS_LOCAL_MODEL=MODEL-NAME       # informational; the server uses what it loaded
+#   JARVIS_LOCAL_MODEL=qwen3.5-4b       # informational; the server uses what it loaded
 JARVIS_LLM_PROVIDER=local jarvis llm-check   # text check against the local server
 ```
 
 - Local answers are labelled `[general] [Local model] [General answer, not from your
   documents]`.
 - The local model gets the question and earlier general turns only, never notes or memory.
+- Thinking models (Qwen3.5) have thinking switched off per request, and any `<think>` text
+  that still comes back is removed before the answer is shown.
 - **Jarvis refuses a `JARVIS_LOCAL_URL` that isn't on this machine** (localhost, 127.0.0.1 or
   ::1) and ignores proxy settings, so local answers never leave the Mac.
 - `JARVIS_LLM_PROVIDER=local` also works for general and personal mode. Docs mode then stops

@@ -84,12 +84,41 @@ def test_loopback_urls_are_fine(url):
     assert LocalProvider(url=url).url.endswith("/v1")
 
 
-def test_server_not_running_explains_how_to_start_it_on_the_cpu():
+def test_server_not_running_explains_how_to_start_it():
     rec = Recorder((0, httpx.ConnectError("refused")), (0, httpx.ConnectError("refused")))
     with pytest.raises(ProviderError) as exc:
         local(rec).chat("s", [Message("user", "q")])
     msg = str(exc.value)
-    assert "llama-server" in msg and "-ngl 0" in msg and "127.0.0.1:8080" in msg
+    assert "llama-server" in msg and "127.0.0.1:8080" in msg and "-ngl 0" in msg  # CPU option
+
+
+def test_thinking_is_switched_off_in_the_request():
+    rec = Recorder(ok("fine"))
+    local(rec).chat("s", [Message("user", "q")])
+    assert rec.body()["chat_template_kwargs"] == {"enable_thinking": False}
+
+
+@pytest.mark.parametrize("raw", [
+    "<think>\nThe user wants a short answer.\n</think>\n\nParis is the capital.",
+    "<think></think>Paris is the capital.",
+    "The user wants...\n</think>\nParis is the capital.",  # template opened <think> itself
+    "<THINK>hmm</THINK> Paris is the capital.",
+])  # fmt: skip
+def test_thinking_text_is_hidden_from_the_answer(raw):
+    answer = local(Recorder(ok(raw))).chat("s", [Message("user", "q")]).text
+    assert answer == "Paris is the capital."
+
+
+def test_reasoning_field_is_ignored():
+    body = {"choices": [{"message": {"role": "assistant", "content": "Paris.",
+                                     "reasoning_content": "secret musing"}}]}  # fmt: skip
+    assert local(Recorder((200, body))).chat("s", [Message("user", "q")]).text == "Paris."
+
+
+def test_only_thinking_and_no_answer_is_an_error():
+    rec = Recorder(ok("<think>I am still thinking about this when the token limit"))
+    with pytest.raises(ProviderError, match="only its reasoning"):
+        local(rec).chat("s", [Message("user", "q")])
 
 
 def test_server_errors_are_retried_once_client_errors_are_not():

@@ -8,8 +8,9 @@ later._
 
 - **Local first.** The index, notes, reminders, memory and audio stay on the Mac. The only
   routine outbound call is the LLM provider (see PRIVACY.md).
-- **No GPU.** The GPU belongs to Veritas training. Embeddings (ONNX), speech-to-text
-  (CTranslate2 int8) and future nanoGPT work all run on the CPU.
+- **CPU by default.** Embeddings (ONNX), speech-to-text (CTranslate2 int8) and nanoGPT run on
+  the CPU. The GPU was reserved for Veritas training until 2026-11-22; the local model now
+  uses Metal.
 - **Answers from your files are cited**, and anything that isn't from them is labelled.
 - **Tools can't reach out.** No sending, posting, paying or submitting; every write is confirmed.
 - Tests first, ruff clean, one commit per step.
@@ -120,13 +121,13 @@ The reply always shows its mode. `--trace` shows the router stage and reason.
    in its own venv. No `NanoGPTProvider` yet.
 8. ~~**Local open-model provider** (added 2026-11-18).~~ Done: `llm/local.py`,
    `JARVIS_GENERAL_PROVIDER`, `evals.py` + `evals/general.jsonl` + `jarvis eval`. Tested
-   against fake servers only. Waiting on: Veritas finishing, then a model choice.
+   against fake servers first; model chosen 2026-11-22 (Qwen3.5 4B).
    - `LocalProvider` behind `LLMProvider`, selected with `JARVIS_LLM_PROVIDER=local` and a
-     configurable model name. **Runtime: llama.cpp (`llama-server`), CPU only (`-ngl 0`)**,
-     chosen 2026-11-18. It's reached through its OpenAI-compatible `/v1/chat/completions`
-     API, so the code isn't tied to the runtime.
-   - **No model download and no GPU use until Veritas training is finished.** Until then it's
-     built and tested against a fake local server only.
+     configurable model name. **Runtime: llama.cpp (`llama-server`)**, chosen 2026-11-18 (CPU
+     only while Veritas trained; Metal GPU since 2026-11-22). It's reached through its
+     OpenAI-compatible `/v1/chat/completions` API, so the code isn't tied to the runtime.
+   - **No model download and no GPU use until Veritas training is finished** (finished
+     2026-11-22). Until then it was built and tested against a fake local server only.
    - **Text answers first.** Small models are unreliable at tool calling, so Gemini keeps the
      agent (tools, tasks, memory). Config can send general-mode answers to the local model,
      and those replies are labelled `[Local model]`.
@@ -144,8 +145,9 @@ The reply always shows its mode. `--trace` shows the router stage and reason.
 - Personal tools stay off MCP.
 - `psutil` is approved for laptop monitoring (not scheduled in the current plan).
 - Private GitHub remote.
-- Local model runtime for step 8: llama.cpp, CPU only (chosen 2026-11-18). No install, no
-  model download and no GPU use until Veritas training is finished.
+- Local model runtime for step 8: llama.cpp (chosen 2026-11-18). After Veritas finished
+  (2026-11-22): Qwen3.5 4B Q4_K_M (Apache-2.0) on the Metal GPU, chosen over Phi-4-mini and
+  Qwen3.5 2B. Thinking is switched off per request and `<think>` text is stripped.
 - nanoGPT lives in `nanogpt/` with its own venv (torch 2.15, CPU only), kept out of Jarvis's
   environment (chosen 2026-11-18).
 
