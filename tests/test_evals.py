@@ -113,3 +113,27 @@ def test_cli_eval_rejects_unknown_providers(tmp_path, monkeypatch):
     monkeypatch.setenv("JARVIS_DATA_DIR", str(tmp_path / "data"))
     with pytest.raises(SystemExit):
         cli.main(["eval", "--providers", "gpt-9"])
+
+
+def test_delay_spaces_questions_for_rate_limited_providers(clock):
+    waits = []
+    gem = Scripted("gemini", ["Tokyo.", "8"])
+    run_eval(ITEMS, {"gemini": gem}, clock, delay=12.0, sleep=waits.append)
+    assert waits == [12.0]  # between questions, not before the first or after the last
+    waits.clear()
+    run_eval(ITEMS, {"gemini": Scripted("gemini", ["Tokyo.", "8"])}, clock, sleep=waits.append)
+    assert waits == []
+
+
+def test_cli_eval_delay_flag(tmp_path, monkeypatch):
+    from jarvis import cli
+
+    f = tmp_path / "e.jsonl"
+    f.write_text('{"id": "q1", "question": "a?", "expect_any": ["x"]}\n'
+                 '{"id": "q2", "question": "b?", "expect_any": ["y"]}\n')  # fmt: skip
+    monkeypatch.setenv("JARVIS_DATA_DIR", str(tmp_path / "data"))
+    waits = []
+    monkeypatch.setattr("jarvis.evals.time.sleep", waits.append)
+    assert cli.main(["eval", "--providers", "fake", "--file", str(f), "--delay", "7",
+                     "--out-dir", str(tmp_path / "r")]) == 0  # fmt: skip
+    assert waits == [7.0]

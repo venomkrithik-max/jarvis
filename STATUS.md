@@ -48,7 +48,7 @@ Jarvis is a personal assistant and second brain over your own files. Design:
   on the first chat of the day. Repeating reminders and snooze.
 - **Local model:** Qwen3.5 4B (Q4_K_M) in llama.cpp's `llama-server` on the Metal GPU,
   loopback only. General answers with `JARVIS_GENERAL_PROVIDER=local`.
-- **Tests:** 633 fast tests pass (plus 1 slow, 1 live), and ruff is clean. nanogpt has 46
+- **Tests:** 658 fast tests pass (plus 1 slow, 1 live), and ruff is clean. nanogpt has 46
   of its own.
 
 ## Session 7 (2026-11-18)
@@ -182,7 +182,9 @@ This was the first real-API run of the Gemini adapter (only mocks before). `.env
   **Qwen3.5 4B Q4_K_M** (2.74 GB, Apache-2.0, `unsloth/Qwen3.5-4B-GGUF`), over Phi-4-mini and
   Qwen3.5 2B. Runtime: `brew install llama.cpp` (1.0.0). GPU allowed now that Veritas is done.
 - Model in `data/models/llm/` (gitignored), SHA-256 checked against Hugging Face.
-- `llama-server -m data/models/llm/Qwen3.5-4B-Q4_K_M.gguf --host 127.0.0.1 --port 8080 -c 8192`
+- Start/stop with `jarvis local start|stop|status`: loopback only, Metal GPU (`--cpu` for
+  CPU only), with an API key (see below). `.env` has `JARVIS_GENERAL_PROVIDER=local`, so
+  general answers come from the local model while docs mode stays on Gemini.
 - Qwen3.5 thinks by default: the provider now switches thinking off per request and strips
   any `<think>` text (commit 64e016f).
 - `JARVIS_LLM_PROVIDER=local jarvis llm-check`: text reply ok (1.2 s), tool call skipped
@@ -200,8 +202,26 @@ This was the first real-API run of the Gemini adapter (only mocks before). `.env
 - One local answer was muddled but scored a hit (repeat-min: "allows ... less than 5 minutes,
   but such intervals are refused"). The questions are easy enough that both saturate; harder
   multi-passage questions would separate them.
-- General set (evals/general.jsonl): local 12/12; Gemini 9/12, the 3 misses being 429
-  free-tier quota errors, not wrong answers.
+- General set (evals/general.jsonl): local 12/12; Gemini 12/12 after re-running the 3
+  questions that first hit 429 quota errors.
+
+### Local server API key
+- `jarvis local start` makes a random key on first use, saves it in the Keychain
+  (`JARVIS_LOCAL_API_KEY`) and passes it to llama-server via `LLAMA_API_KEY`: never on the
+  command line, printed, or in `.env`/git. LocalProvider sends it as a Bearer header.
+- Checked for real: requests with no key or a wrong key get 401; `ps` shows no key; the key
+  isn't in `.env`, the pid file or the log; `llm-check` and a general chat work with it.
+- Tests no longer load the developer's real `.env`.
+
+### Harder eval (evals/hard.jsonl, 7 docs + 5 general)
+- New `expect_all` / `expect_none` checks, and `--delay` to pace free-tier providers.
+- Local (Qwen3.5 4B): **11/12** (docs 6/7, general 5/5). The miss is real: on `snooze-3h` it
+  answered "Yes, Jarvis will snooze that reminder" and then explained why it won't. It got
+  the arithmetic (6+8 layers, 5 min = 300 s), the not-found trap, bat-and-ball and
+  strawberry right.
+- Gemini: **not measured yet**. The daily free-tier quota ran out (429 on every call, even
+  13 s apart). Re-run after it resets (midnight Pacific, about 13:30 IST):
+  `jarvis local start && jarvis eval --providers gemini,local --file evals/hard.jsonl --delay 13`
 
 ### nanoGPT on TinyStories
 - `TinyStoriesV2-GPT4-valid.txt` (22.5 MB, CDLA-Sharing-1.0) in `nanogpt/data/raw/`.
@@ -225,10 +245,8 @@ This was the first real-API run of the Gemini adapter (only mocks before). `.env
   fixtures is optional cleanup.
 - `evals/golden.jsonl` (committed for reference) still has 13 student-mode items; the runner
   uses `evals/general.jsonl` and `evals/notes.jsonl`.
-- `llama-server` warns that it has no API key and allows all CORS origins: a web page open in
-  your browser could send it requests on 127.0.0.1:8080. Stop the server when you're not using
-  it. A follow-up could start it with `--api-key` and have Jarvis send the key from the
-  Keychain.
+- Gemini errors are cut off before the quota metric name, so per-minute and daily limits
+  look the same.
 - Gemini's free tier hits 429 quota errors on back-to-back eval runs.
 - MCP in Claude Desktop hasn't been tested (it needs your Desktop config).
 
@@ -238,7 +256,7 @@ This was the first real-API run of the Gemini adapter (only mocks before). `.env
    Done 2026-11-22: passed.
 2. You: put notes in `data/notes/` (or set `JARVIS_NOTES_DIR`), then run `jarvis ingest`.
 3. You: run `jarvis watch` in a terminal tab; allow Script Editor notifications if none show.
-4. ~~Local model.~~ Done 2026-11-22 (Qwen3.5 4B). Re-run the 3 general questions Gemini lost
-   to quota errors.
+4. ~~Local model.~~ Done 2026-11-22 (Qwen3.5 4B), behind a Keychain API key.
+   Next: the Gemini half of `evals/hard.jsonl` once the daily quota resets.
 5. Optional: docs-mode eval items written against your real notes (replacing the stale
    `evals/golden.jsonl`), and notes-style test fixtures.

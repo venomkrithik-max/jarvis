@@ -526,7 +526,7 @@ def cmd_eval(args, settings: Settings) -> int:
 
         report = run_eval(items, providers, clock, out_path=out, docs_store=docs_store,
                           personal_factory=personal_factory, max_distance=settings.max_distance,
-                          eval_notes=eval_notes)  # fmt: skip
+                          eval_notes=eval_notes, delay=args.delay)  # fmt: skip
     print(format_table(report))
     print(f"\nReport: {out}")
     return 0
@@ -711,6 +711,12 @@ def main(argv: list[str] | None = None) -> int:
         "--file",
         default="evals/general.jsonl",
         help="general.jsonl, or notes.jsonl for docs and personal checks",
+    )
+    p.add_argument(
+        "--delay",
+        type=float,
+        default=0.0,
+        help="seconds between questions (e.g. 13 for Gemini's free tier)",
     )
     p.add_argument(
         "--eval-notes",

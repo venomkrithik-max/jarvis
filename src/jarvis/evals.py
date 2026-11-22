@@ -193,6 +193,8 @@ def run_eval(
     personal_factory: Callable[[], PersonalAssistant] | None = None,
     max_distance: float | None = 0.8,
     eval_notes: Path | None = None,
+    delay: float = 0.0,
+    sleep: Callable[[float], None] | None = None,
 ) -> dict:
     from jarvis.assistant import general_reply
 
@@ -201,7 +203,10 @@ def run_eval(
     if any(i.mode == "personal" for i in items) and personal_factory is None:
         raise ValueError("Personal items need a throwaway personal data folder.")
     results = []
-    for item in items:
+    pause = sleep or time.sleep
+    for index, item in enumerate(items):
+        if delay > 0 and index:
+            pause(delay)  # stay under a free tier's requests-per-minute limit
         row: dict = {"id": item.id, "mode": item.mode, "question": item.question}
         for name, llm in providers.items():
             t0 = time.monotonic()
