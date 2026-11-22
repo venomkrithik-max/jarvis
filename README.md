@@ -241,6 +241,24 @@ jarvis eval --providers gemini,local      # same 12 general questions to each, s
 - A provider that can't be built (no Gemini key, say) is skipped, and per-question errors
   (server not running) show as `ERR`.
 
+Docs and personal mode:
+
+```bash
+jarvis eval --providers gemini,local --file evals/notes.jsonl   # 9 docs + 3 personal
+```
+
+- **Docs questions run only on public eval notes** (`evals/notes/`: facts about Jarvis and
+  tinygpt), indexed into a temporary index that's deleted afterwards. The eval refuses a folder
+  that overlaps your notes folder or `data/`, or that lacks the `.public-eval-notes` marker,
+  because the passages go to every provider, Gemini included. Your own notes are never used.
+- Each provider gets the same retrieved passages in the prompt (no tools), so the text-only
+  local model can answer too. A hit needs the expected fact plus a citation of the expected
+  file; the not-found question needs "I couldn't find this". `!` marks an uncited answer or a
+  made-up `[n]`.
+- **Personal questions are checks, not a comparison:** personal mode never calls a model, so
+  `local` means the question routed to personal mode and the provider got zero calls. They run
+  on a throwaway data folder with saves refused.
+
 ## MCP server
 
 `jarvis-mcp` serves the docs tools over MCP (stdio), using the same code as the agent:

@@ -433,15 +433,24 @@ def _provider_list(value: str) -> list[str]:
 
 
 def cmd_eval(args, settings: Settings) -> int:
+    import tempfile
     from pathlib import Path
 
-    from jarvis.evals import format_table, load_items, run_eval
+    from jarvis.evals import EvalNotesError, check_eval_notes, format_table, load_items, run_eval
     from jarvis.llm import get_provider
 
     path = Path(args.file)
     if not path.exists():
         print(f"No eval file at {path}. Run from the repo folder or pass --file.")
         return 1
+    items = load_items(path)
+    eval_notes = None
+    if any(i.mode == "docs" for i in items):
+        try:  # before any provider is built: never index personal notes for an eval
+            eval_notes = check_eval_notes(args.eval_notes, [settings.notes_dir, settings.data_dir])
+        except EvalNotesError as exc:
+            print(exc)
+            return 1
     providers = {}
     for name in args.providers:
         try:
@@ -452,7 +461,34 @@ def cmd_eval(args, settings: Settings) -> int:
         return 1
     clock = SystemClock()
     out = Path(args.out_dir) / f"eval-{clock.now():%Y%m%d-%H%M%S}.json"
-    report = run_eval(load_items(path), providers, clock, out_path=out)
+    # The eval index and the personal folder are throwaway: built fresh, deleted afterwards.
+    with tempfile.TemporaryDirectory(prefix="jarvis-eval-") as tmp:
+        tmp_path = Path(tmp)
+        docs_store = None
+        if eval_notes is not None:
+            from jarvis.ingest.pipeline import ingest_dir
+            from jarvis.rag.embeddings import get_embedder
+            from jarvis.rag.store import VectorStore
+
+            docs_store = VectorStore(tmp_path / "chroma", get_embedder(settings.embedder),
+                                     "evalnotes")  # fmt: skip
+            stats = ingest_dir(eval_notes, docs_store, settings.chunk_size, settings.chunk_overlap)
+            print(f"Eval notes: {eval_notes} ({len(stats.added)} files, "
+                  f"{docs_store.count()} chunks, temporary index)")  # fmt: skip
+        counter = iter(range(1_000_000))
+
+        def personal_factory():
+            from jarvis.personal import PersonalAssistant
+            from jarvis.tools.reminders import ReminderStore
+
+            d = tmp_path / f"personal-{next(counter)}"
+            d.mkdir()
+            return PersonalAssistant(ReminderStore(d / "reminders.json", clock), d / "memory.json",
+                                     clock)  # fmt: skip
+
+        report = run_eval(items, providers, clock, out_path=out, docs_store=docs_store,
+                          personal_factory=personal_factory, max_distance=settings.max_distance,
+                          eval_notes=eval_notes)  # fmt: skip
     print(format_table(report))
     print(f"\nReport: {out}")
     return 0
@@ -630,10 +666,19 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("llm-check", help="check the LLM provider (key, model, tool calling)")
     p.set_defaults(func=cmd_llm_check)
 
-    p = sub.add_parser("eval", help="ask each provider the same general questions; compare")
+    p = sub.add_parser("eval", help="ask each provider the same questions; compare")
     p.add_argument("--providers", type=_provider_list, default=["gemini", "local"],
                    help="comma-separated, e.g. gemini,local (default)")  # fmt: skip
-    p.add_argument("--file", default="evals/general.jsonl")
+    p.add_argument(
+        "--file",
+        default="evals/general.jsonl",
+        help="general.jsonl, or notes.jsonl for docs and personal checks",
+    )
+    p.add_argument(
+        "--eval-notes",
+        default="evals/notes",
+        help="PUBLIC notes for docs items (never your personal notes folder)",
+    )
     p.add_argument("--out-dir", default="evals/results")
     p.set_defaults(func=cmd_eval)
 

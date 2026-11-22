@@ -1,0 +1,4 @@
+This folder holds PUBLIC eval notes only: facts about Jarvis and its public project code.
+`jarvis eval` refuses to run docs questions on a folder without this marker, or on a folder
+that overlaps your personal notes folder or the data folder. Never put personal notes here:
+during an eval, passages from this folder are sent to every provider named, including Gemini.

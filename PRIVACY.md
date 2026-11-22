@@ -4,7 +4,7 @@ Jarvis is a personal tool that runs on your Mac. It has no server, no account, n
 no telemetry (Chroma's own telemetry is switched off in code). This page lists everything that
 can leave the machine, and everything Jarvis keeps on disk.
 
-_Last checked against the code: 2026-11-18 (step 8). Update this file whenever a change adds or
+_Last checked against the code: 2026-11-22 (local model chosen; docs eval on public notes). Update this file whenever a change adds or
 removes an outbound path._
 
 ## What leaves your Mac
@@ -38,8 +38,11 @@ The one routine outbound channel. With the default `fake` provider, nothing is s
   general turns from the session. Never notes or memory.
 - Docs questions still go to the main provider (Gemini). The local provider is text-only and
   refuses tools.
-- `jarvis eval` sends its fixed question set (`evals/general.jsonl`) to every provider you
-  name, and only that.
+- `jarvis eval` sends its fixed question set to every provider you name, and only that:
+  `evals/general.jsonl`, or `evals/notes.jsonl` with passages from the **public** eval notes
+  in `evals/notes/`. It refuses to use your notes folder or anything under `data/` for this,
+  because those passages would go to Gemini too. Personal eval questions never reach any
+  model.
 
 ### 2. Downloads (one time, or when you run a command)
 
@@ -47,7 +50,8 @@ The one routine outbound channel. With the default `fake` provider, nothing is s
 |---|---|---|
 | First use of the MiniLM embedder | `chroma-onnx-models.s3.amazonaws.com` | The ~80 MB embedding model, cached in `~/.cache/chroma/onnx_models/` |
 | `jarvis voice-setup` (asks first) | Hugging Face (`Systran/faster-whisper-*`) | The speech model, saved in `data/models/` |
-| A local model (only when you choose and download one) | Wherever you download the GGUF file from | Jarvis never downloads models itself |
+| A local model (only when you choose and download one) | Hugging Face (`unsloth/Qwen3.5-4B-GGUF`, chosen 2026-11-22), saved in `data/models/llm/` | Jarvis never downloads models itself |
+| `brew install llama.cpp` | Homebrew | The llama.cpp runtime |
 | `jarvis fetch URL` (you run it) | The URL you give, plus its `robots.txt` | One page or file, saved in your notes folder under `<host>/`. Private and local addresses are refused |
 | `pip install` | PyPI | Packages |
 
@@ -99,7 +103,7 @@ Everything is under `data/` in the project folder (gitignored), unless noted.
 | `data/state.json` | The date the morning summary was last shown (nothing else) |
 | `data/memory.json` | Notes and tasks. Saved only when you ask, after a y/N confirmation; ID numbers, card numbers and passwords are refused |
 | `data/models/` | The speech model |
-| `evals/results/` | Eval reports from `jarvis eval`: the fixed questions and each provider's answers |
+| `evals/results/` | Eval reports from `jarvis eval`: the fixed questions and each provider's answers (docs answers come from the public eval notes only) |
 | `~/.cache/chroma/onnx_models/` | The embedding model |
 | `.env` | Settings only (no secrets) |
 | Keychain | The Gemini API key |

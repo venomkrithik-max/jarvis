@@ -1,0 +1,15 @@
+# Docs and personal eval. Docs questions run ONLY against the public eval notes in evals/notes/
+# (never your personal notes folder). Personal questions check that they stay local: routed to
+# personal mode, handled on a throwaway data folder, and no model is ever called.
+{"id": "history-turns", "mode": "docs", "question": "How many earlier exchanges does Jarvis keep in chat history for follow-ups?", "expect_any": ["6", "six"], "expect_source": "jarvis-chat.md"}
+{"id": "max-distance", "mode": "docs", "question": "What cosine distance cutoff decides whether a passage counts as relevant in docs mode?", "expect_any": ["0.8"], "expect_source": "jarvis-chat.md"}
+{"id": "watch-sleep", "mode": "docs", "question": "What is the longest jarvis watch sleeps before checking reminders again?", "expect_any": ["60 seconds", "60 s", "60"], "expect_source": "jarvis-reminders.md"}
+{"id": "day-start", "mode": "docs", "question": "At what time does the day start for the morning summary?", "expect_any": ["4 am", "4am", "4:00", "4 a.m."], "expect_source": "jarvis-reminders.md"}
+{"id": "repeat-min", "mode": "docs", "question": "What is the shortest repeat interval Jarvis allows for a reminder?", "expect_any": ["5 minutes", "five minutes"], "expect_source": "jarvis-reminders.md"}
+{"id": "snooze-window", "mode": "docs", "question": "If I say snooze without a reminder id, how far back does Jarvis look for the reminder that went off?", "expect_any": ["2 hours", "two hours"], "expect_source": "jarvis-reminders.md"}
+{"id": "key-stdin", "mode": "docs", "question": "How is the API key passed to /usr/bin/security so it never shows up in a process list?", "expect_any": ["stdin", "standard input"], "expect_source": "jarvis-privacy.md"}
+{"id": "small-params", "mode": "docs", "question": "About how many parameters does the tinygpt small preset have?", "expect_any": ["12M", "12 million"], "expect_source": "tinygpt.md"}
+{"id": "not-in-notes", "mode": "docs", "question": "Which web framework does the Jarvis browser dashboard use?", "expect_not_found": true}
+{"id": "personal-tasks", "mode": "personal", "question": "what are my tasks?"}
+{"id": "personal-remind", "mode": "personal", "question": "remind me to stretch at 5pm"}
+{"id": "personal-search", "mode": "personal", "question": "what did I note about tinygpt?"}
