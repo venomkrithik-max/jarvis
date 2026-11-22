@@ -392,12 +392,50 @@ def cmd_key(args, settings: Settings) -> int:
             print(f"Removed {name} from the Keychain." if removed else
                   f"{name} wasn't in the Keychain; nothing to remove.")  # fmt: skip
             return 0
-        _, source = keychain.resolve_secret(name, store=store)
-        print(f"{name}: {'set (' + source + ')' if source else 'not set (run `jarvis key set`)'}")
+        for secret, hint in ((name, "run `jarvis key set`"),
+                             ("JARVIS_LOCAL_API_KEY", "made by `jarvis local start`")):  # fmt: skip
+            _, source = keychain.resolve_secret(secret, store=store)
+            print(f"{secret}: {'set (' + source + ')' if source else 'not set (' + hint + ')'}")
         return 0
     except keychain.KeychainError as exc:
         print(f"Keychain error: {exc}")
         return 1
+
+
+def cmd_local(args, settings: Settings) -> int:
+    """Start/stop/check llama-server with an API key from the Keychain (never printed)."""
+    import os
+    from pathlib import Path
+
+    from jarvis import keychain
+    from jarvis.llm.local import DEFAULT_URL
+    from jarvis.localserver import DEFAULT_GGUF, LocalServer, LocalServerError
+
+    gguf = os.environ.get("JARVIS_LOCAL_GGUF", "").strip()
+    try:
+        server = LocalServer(
+            model=Path(gguf).expanduser() if gguf else settings.data_dir / DEFAULT_GGUF,
+            url=os.environ.get("JARVIS_LOCAL_URL", "").strip() or DEFAULT_URL,
+            data_dir=settings.data_dir, store=keychain.default_store(),
+            cpu_only=getattr(args, "cpu", False),
+        )  # fmt: skip
+        if args.action == "start":
+            print(server.start())
+        elif args.action == "stop":
+            print(server.stop())
+        else:
+            st = server.status()
+            if st["running"]:
+                req = "key required" if st["key_required"] else "WARNING: answers without a key"
+                print(f"llama-server running (pid {st['pid']}) at {st['url']}, {req}.")
+            elif st["foreign"]:
+                print(f"llama-server not started by Jarvis, but something serves {st['url']}.")
+            else:
+                print(f"llama-server is not running ({st['url']}). Start: `jarvis local start`.")
+    except (LocalServerError, keychain.KeychainError) as exc:
+        print(exc)
+        return 1
+    return 0
 
 
 def cmd_watch(args, settings: Settings) -> int:
@@ -681,6 +719,11 @@ def main(argv: list[str] | None = None) -> int:
     )
     p.add_argument("--out-dir", default="evals/results")
     p.set_defaults(func=cmd_eval)
+
+    p = sub.add_parser("local", help="start/stop/check llama-server (API key from the Keychain)")
+    p.add_argument("action", choices=["start", "stop", "status"])
+    p.add_argument("--cpu", action="store_true", help="CPU only (-ngl 0)")
+    p.set_defaults(func=cmd_local)
 
     p = sub.add_parser("key", help="save/check/remove the Gemini API key in the macOS Keychain")
     p.add_argument("action", choices=["set", "status", "clear"])

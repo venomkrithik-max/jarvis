@@ -12,6 +12,12 @@ FIXTURES = Path(__file__).parent / "fixtures"
 
 
 @pytest.fixture(autouse=True)
+def _no_real_dotenv(monkeypatch):
+    """Tests never load the developer's real .env (it may point at Gemini or a local server)."""
+    monkeypatch.setattr("jarvis.config._dotenv_path", lambda: None)
+
+
+@pytest.fixture(autouse=True)
 def _no_real_keychain(request, monkeypatch):
     """Tests never read or write the real Keychain or see an exported key (live tests excepted)."""
     if request.node.get_closest_marker("live"):
@@ -21,6 +27,7 @@ def _no_real_keychain(request, monkeypatch):
     store = keychain.MemoryKeyStore()
     monkeypatch.setattr(keychain, "default_store", lambda: store)
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("JARVIS_LOCAL_API_KEY", raising=False)
 
 
 def _pdf_escape(s: str) -> str:

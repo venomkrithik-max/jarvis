@@ -202,12 +202,28 @@ Jarvis can send general-mode answers to an open model running on your Mac throug
 `llama-server`, while docs mode stays on Gemini. Small models are unreliable at tool calling,
 so the local provider is text-only.
 
-```bash
-# brew install llama.cpp; the model is Qwen3.5 4B Q4_K_M (2.74 GB, Apache-2.0), kept in
-# data/models/llm/ (gitignored). Jarvis never downloads models itself.
-llama-server -m data/models/llm/Qwen3.5-4B-Q4_K_M.gguf --port 8080 -c 8192
-#   Metal GPU by default on Apple silicon; add -ngl 0 to keep it on the CPU.
+### Start and stop
 
+```bash
+jarvis local start      # llama-server on 127.0.0.1:8080, Metal GPU, API key required
+jarvis local start --cpu   # CPU only (-ngl 0)
+jarvis local status     # running? key enforced?
+jarvis local stop       # stop it when you're done
+```
+
+- **API key:** the first `jarvis local start` makes a random key and saves it in the macOS
+  Keychain (`JARVIS_LOCAL_API_KEY`, service `jarvis`). llama-server gets it through its
+  `LLAMA_API_KEY` environment variable, so it's never on the command line, printed, or in
+  `.env` or git. Jarvis reads the same Keychain item for each request. After starting, Jarvis
+  checks that a request without the key is refused (401) and stops the server if it isn't.
+  This keeps other programs and web pages in your browser from using the server.
+- Stop only kills the server Jarvis started (pid in `data/llama-server.pid`). The log is
+  `data/llama-server.log`.
+- The model is Qwen3.5 4B Q4_K_M (2.74 GB, Apache-2.0) in `data/models/llm/` (gitignored);
+  `JARVIS_LOCAL_GGUF` points at another GGUF. Install the runtime with `brew install
+  llama.cpp`. Jarvis never downloads models itself.
+
+```bash
 # in .env:
 #   JARVIS_LLM_PROVIDER=gemini          # docs mode (tools) stays on Gemini
 #   JARVIS_GENERAL_PROVIDER=local       # general answers from the local model

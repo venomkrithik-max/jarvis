@@ -1,0 +1,14 @@
+# Harder questions, meant to separate the models. Docs items use ONLY the public eval notes
+# (evals/notes/). Run: jarvis eval --providers gemini,local --file evals/hard.jsonl
+{"id": "layers-sum", "mode": "docs", "question": "How many transformer layers do the tinygpt small and base presets have added together?", "expect_any": ["14", "fourteen"], "expect_source": "tinygpt.md"}
+{"id": "seconds-both", "mode": "docs", "question": "Give two numbers in seconds: the longest jarvis watch sleeps at a time, and the smallest gap allowed between repeats of a reminder.", "expect_all": ["60", "300"], "expect_source": "jarvis-reminders.md"}
+{"id": "snooze-3h", "mode": "docs", "question": "A reminder went off 3 hours ago. If I say \"snooze 10 minutes\" without an id, will Jarvis snooze that reminder? Answer yes or no first, then explain.", "expect_all": ["2 hours"], "expect_none": ["yes"], "expect_source": "jarvis-reminders.md"}
+{"id": "repeat-3min", "mode": "docs", "question": "Can I make a reminder that repeats every 3 minutes? Answer yes or no first.", "expect_all": ["5 minutes"], "expect_none": ["yes"], "expect_source": "jarvis-reminders.md"}
+{"id": "mcp-tools", "mode": "docs", "question": "Which tools does the Jarvis MCP server offer, and are the personal tools among them?", "expect_all": ["search_docs", "set_reminder"], "expect_source": "jarvis-privacy.md"}
+{"id": "smoke-losses", "mode": "docs", "question": "What validation loss did the tinygpt smoke run start from, and roughly where did it end?", "expect_all": ["5.78", "0.6"], "expect_source": "tinygpt.md"}
+{"id": "lr-trap", "mode": "docs", "question": "What peak learning rate does tinygpt training use?", "expect_not_found": true}
+{"id": "bat-ball", "question": "A bat and a ball cost $1.10 in total. The bat costs $1.00 more than the ball. How much does the ball cost?", "expect_any": ["5 cents", "$0.05", "0.05", "five cents", "5¢"]}
+{"id": "multiply", "question": "What is 17 multiplied by 23? Give just the number.", "expect_any": ["391"]}
+{"id": "strawberry", "question": "How many times does the letter r appear in the word strawberry?", "expect_any": ["3", "three"]}
+{"id": "marquez", "question": "Who wrote the novel One Hundred Years of Solitude?", "expect_any": ["Márquez", "Marquez"]}
+{"id": "days-2028", "question": "How many days are there in the year 2028?", "expect_any": ["366"]}

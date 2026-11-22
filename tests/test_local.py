@@ -89,7 +89,7 @@ def test_server_not_running_explains_how_to_start_it():
     with pytest.raises(ProviderError) as exc:
         local(rec).chat("s", [Message("user", "q")])
     msg = str(exc.value)
-    assert "llama-server" in msg and "127.0.0.1:8080" in msg and "-ngl 0" in msg  # CPU option
+    assert "llama-server" in msg and "127.0.0.1:8080" in msg and "jarvis local start" in msg
 
 
 def test_thinking_is_switched_off_in_the_request():
@@ -145,6 +145,34 @@ def test_from_env_and_repr(monkeypatch):
     monkeypatch.delenv("JARVIS_LOCAL_MODEL")
     p = LocalProvider.from_env()
     assert p.url == DEFAULT_URL and p.model == "local"
+
+
+def test_api_key_is_sent_as_bearer_and_never_shown():
+    rec = Recorder(ok("fine"))
+    p = local(rec, api_key="s3cret-local-key-0123456789")
+    p.chat("s", [Message("user", "q")])
+    assert rec.requests[0].headers["authorization"] == "Bearer s3cret-local-key-0123456789"
+    assert "s3cret" not in repr(p)
+    rec = Recorder(ok("fine"))
+    local(rec).chat("s", [Message("user", "q")])
+    assert "authorization" not in rec.requests[0].headers
+
+
+def test_rejected_key_explains_how_to_fix_it_without_echoing_the_key():
+    rec = Recorder((401, {"error": {"message": "Invalid API Key"}}))
+    with pytest.raises(ProviderError) as exc:
+        local(rec, api_key="s3cret-local-key-0123456789").chat("s", [Message("user", "q")])
+    msg = str(exc.value)
+    assert "jarvis local start" in msg and "s3cret" not in msg
+    assert len(rec.requests) == 1  # not retried
+
+
+def test_from_env_reads_the_local_key_from_the_keychain():
+    from jarvis import keychain
+
+    assert LocalProvider.from_env().api_key is None
+    keychain.default_store().set("JARVIS_LOCAL_API_KEY", "k" * 40)
+    assert LocalProvider.from_env().api_key == "k" * 40
 
 
 def test_against_a_real_fake_server_on_loopback():

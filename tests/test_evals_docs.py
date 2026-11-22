@@ -299,3 +299,41 @@ def test_cli_eval_docs_and_personal_offline(tmp_path, monkeypatch, capsys):
     assert json.loads(report.read_text())["eval_notes"] == str(ev.resolve())
     # The temporary eval index and personal data are gone; the real data folder is untouched.
     assert sorted(p.name for p in data.iterdir()) == ["notes"]
+
+
+# ---- harder items: expect_all / expect_none ---------------------------------------------------
+
+
+def test_expect_all_and_expect_none(tmp_path):
+    from jarvis.evals import score_answer
+    from jarvis.prompts import GENERAL_LABEL
+
+    f = tmp_path / "e.jsonl"
+    f.write_text('{"id": "h", "question": "q?", "expect_all": ["60", "300"], '
+                 '"expect_none": ["yes"]}\n')  # fmt: skip
+    [item] = load_items(f)
+    assert item.expect_all == ["60", "300"] and item.expect_none == ["yes"]
+    assert score_answer(item, f"{GENERAL_LABEL} 60 and 300 seconds.")["hit"]
+    assert not score_answer(item, f"{GENERAL_LABEL} 60 seconds.")["hit"]  # one missing
+    assert not score_answer(item, f"{GENERAL_LABEL} Yes: 60 and 300.")["hit"]  # forbidden
+
+
+def test_expect_none_alone_is_not_enough(tmp_path):
+    f = tmp_path / "e.jsonl"
+    f.write_text('{"id": "h", "question": "q?", "expect_none": ["yes"]}\n')
+    with pytest.raises(ValueError, match="expect_any or expect_all"):
+        load_items(f)
+
+
+def test_docs_expect_all(eval_store, clock):
+    item = EvalItem("both", "How many exchanges and parameters?", [], mode="docs",
+                    expect_all=["6", "12M"])  # fmt: skip
+    p = Scripted("p", ["6 exchanges [1] and 12M parameters [2].", "6 exchanges [1]."])
+    report = run_eval([item, item], {"p": p}, clock, docs_store=eval_store, max_distance=None)
+    assert [r["p"]["hit"] for r in report["results"]] == [True, False]
+
+
+def test_the_shipped_hard_set():
+    items = load_items(REPO / "evals" / "hard.jsonl")
+    assert len(items) >= 8 and len({i.id for i in items}) == len(items)
+    assert {i.mode for i in items} == {"docs", "general"}

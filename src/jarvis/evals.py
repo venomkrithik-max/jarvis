@@ -5,7 +5,9 @@
 
 Each JSONL item has an "id", a "question" and a "mode" (default "general"):
 
-- **general**: "expect_any" phrases. The answer goes through the same general path as chat
+- Phrases: "expect_any" (one must appear), "expect_all" (every one must appear) and
+  "expect_none" (none may appear, e.g. a wrong "yes"); whole words, case-insensitive.
+- **general**: expected phrases. The answer goes through the same general path as chat
   (general_reply): no tools, no notes, no memory. A hit contains any expected phrase as whole
   words (case-insensitive). Invariant: the general label is present and there are no [n]
   markers.
@@ -29,7 +31,7 @@ import json
 import re
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -58,6 +60,8 @@ class EvalItem:
     mode: str = "general"
     expect_source: str | None = None
     expect_not_found: bool = False
+    expect_all: list[str] = field(default_factory=list)  # every phrase must appear
+    expect_none: list[str] = field(default_factory=list)  # none may appear (e.g. a wrong "yes")
 
 
 def check_eval_notes(folder: Path | str, private: list[Path]) -> Path:
@@ -104,18 +108,29 @@ def load_items(path: Path | str) -> list[EvalItem]:
             raise ValueError(f"{path}:{n}: expect_not_found is for docs items only")
         if source is not None and (mode != "docs" or not isinstance(source, str)):
             raise ValueError(f"{path}:{n}: expect_source must be a file name, docs items only")
+        every, none = d.get("expect_all", []), d.get("expect_none", [])
         needs_phrases = mode == "general" or (mode == "docs" and not not_found)
-        if not isinstance(exp, list) or not all(isinstance(e, str) for e in exp):
-            raise ValueError(f"{path}:{n}: expect_any must be a list of strings")
-        if needs_phrases and not exp:
-            raise ValueError(f"{path}:{n}: expect_any must be a non-empty list of strings")
-        items.append(EvalItem(d["id"], d["question"], exp, mode, source, not_found))
+        for key, val in (("expect_any", exp), ("expect_all", every), ("expect_none", none)):
+            if not isinstance(val, list) or not all(isinstance(e, str) and e for e in val):
+                raise ValueError(f"{path}:{n}: {key} must be a list of strings")
+        if needs_phrases and not exp and not every:
+            raise ValueError(f"{path}:{n}: needs expect_any or expect_all (a non-empty list)")
+        items.append(EvalItem(d["id"], d["question"], exp, mode, source, not_found, every, none))
     return items
 
 
+def _found(phrase: str, low: str) -> bool:
+    return re.search(rf"(?<!\w){re.escape(phrase.lower())}(?!\w)", low) is not None
+
+
 def _has_phrase(item: EvalItem, answer: str) -> bool:
+    """Whole-word, case-insensitive: any of expect_any, all of expect_all, none of expect_none."""
     low = answer.lower()
-    return any(re.search(rf"(?<!\w){re.escape(e.lower())}(?!\w)", low) for e in item.expect_any)
+    return (
+        (not item.expect_any or any(_found(e, low) for e in item.expect_any))
+        and all(_found(e, low) for e in item.expect_all)
+        and not any(_found(e, low) for e in item.expect_none)
+    )
 
 
 def score_answer(item: EvalItem, answer: str) -> dict:

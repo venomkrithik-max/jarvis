@@ -21,7 +21,7 @@ from collections.abc import Callable, Mapping
 from typing import Protocol
 
 SERVICE = "jarvis"
-SECRET_NAMES = ("GEMINI_API_KEY",)
+SECRET_NAMES = ("GEMINI_API_KEY", "JARVIS_LOCAL_API_KEY")
 SECURITY = "/usr/bin/security"
 NOT_FOUND = 44  # security(1) exit status for "item not found"
 

@@ -4,6 +4,9 @@
   JARVIS_LOCAL_MODEL (llama-server serves whatever it loaded; the name is informational).
 - **This machine only.** The URL must be localhost, 127.0.0.1 or ::1, and proxy environment
   variables are ignored, so a local-model answer never leaves the Mac.
+- **API key:** `jarvis local start` runs llama-server with a random key kept in the macOS
+  Keychain (JARVIS_LOCAL_API_KEY), so other programs and web pages can't use the server.
+  The key is sent as a Bearer header and never shown in reprs or errors.
 - **Text only for now.** Small models are unreliable at tool calling, so passing tools (or tool
   messages) is a clear error: keep Gemini for docs mode and use the local model for general
   answers (JARVIS_GENERAL_PROVIDER=local).
@@ -30,6 +33,7 @@ from jarvis.llm.base import LLMResponse, Message, ProviderError, ToolSpec
 
 DEFAULT_URL = "http://127.0.0.1:8080/v1"
 DEFAULT_MODEL = "local"
+KEY_NAME = "JARVIS_LOCAL_API_KEY"
 _LOOPBACK = {"localhost", "127.0.0.1", "::1"}
 _THINK_BLOCK = re.compile(r"<think>.*?</think>", re.IGNORECASE | re.DOTALL)
 _THINK_TAIL = re.compile(r"^.*?</think>", re.IGNORECASE | re.DOTALL)  # template opened <think>
@@ -53,6 +57,7 @@ class LocalProvider:
         max_retries: int = 1,
         temperature: float = 0.3,
         max_tokens: int = 1024,
+        api_key: str | None = None,
         transport: httpx.BaseTransport | None = None,
         sleep: Callable[[float], None] = time.sleep,
     ) -> None:
@@ -68,14 +73,21 @@ class LocalProvider:
         self.temperature = temperature
         self.max_tokens = max_tokens
         self._sleep = sleep
+        self.api_key = api_key
+        headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
         # trust_env=False: never route through an HTTP(S)_PROXY from the environment.
-        self._client = httpx.Client(timeout=timeout, transport=transport, trust_env=False)
+        self._client = httpx.Client(timeout=timeout, transport=transport, trust_env=False,
+                                    headers=headers)  # fmt: skip
 
     @classmethod
     def from_env(cls) -> LocalProvider:
+        from jarvis.keychain import resolve_secret
+
+        key, _ = resolve_secret(KEY_NAME)
         return cls(
             url=os.environ.get("JARVIS_LOCAL_URL", "").strip() or DEFAULT_URL,
             model=os.environ.get("JARVIS_LOCAL_MODEL", "").strip() or DEFAULT_MODEL,
+            api_key=key,
         )
 
     def __repr__(self) -> str:
@@ -106,12 +118,18 @@ class LocalProvider:
                     continue
                 raise ProviderError(
                     f"Can't reach the local model at {self.url}. Start llama.cpp's server on this "
-                    "machine: `llama-server -m MODEL.gguf --port 8080` (add `-ngl 0` for CPU only)."
+                    "machine with `jarvis local start` (llama-server; add --cpu for CPU only)."
                 ) from None
             if resp.status_code >= 500 and attempt < self.max_retries:
                 self._sleep(1.0)
                 continue
             break
+        if resp.status_code == 401:
+            raise ProviderError(
+                "The local model server rejected Jarvis's API key. Restart it with "
+                "`jarvis local stop` and `jarvis local start`, which use the key saved in the "
+                "Keychain."
+            )
         if resp.status_code >= 400:
             raise ProviderError(f"The local model server returned {resp.status_code}: "
                                 f"{_error_text(resp)}")  # fmt: skip

@@ -34,6 +34,10 @@ The one routine outbound channel. With the default `fake` provider, nothing is s
 
 - Jarvis only accepts a server address on this computer (localhost, 127.0.0.1 or ::1), and
   it ignores proxy settings for that connection.
+- `jarvis local start` runs the server with a random API key kept in the Keychain
+  (`JARVIS_LOCAL_API_KEY`), passed by environment variable (never on the command line, never
+  printed, never in `.env`). Requests without it are refused, so other programs and web pages
+  can't use the model.
 - It gets the same text a general Gemini call would: the question, today's date and earlier
   general turns from the session. Never notes or memory.
 - Docs questions still go to the main provider (Gemini). The local provider is text-only and
@@ -106,7 +110,8 @@ Everything is under `data/` in the project folder (gitignored), unless noted.
 | `evals/results/` | Eval reports from `jarvis eval`: the fixed questions and each provider's answers (docs answers come from the public eval notes only) |
 | `~/.cache/chroma/onnx_models/` | The embedding model |
 | `.env` | Settings only (no secrets) |
-| Keychain | The Gemini API key |
+| Keychain | The Gemini API key, and the local server's API key |
+| `data/llama-server.pid`, `data/llama-server.log` | The local server's process id and log (no key, no prompts) |
 
 Conversations are not saved. In `jarvis chat` and `jarvis voice`, the last few docs/general
 exchanges are kept in memory for follow-ups and are gone when you quit (or type `/new`).
