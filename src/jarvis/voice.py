@@ -197,7 +197,9 @@ class VoiceSession:
             try:
                 reply = self.assistant.ask(question)
             except ProviderError as exc:
-                self.tell(f"LLM provider error: {exc}")
+                from jarvis.errors import explain
+
+                self.tell(f"Error: {explain(exc)}")
                 continue
             self.print_fn(f"{reply.label} {plain_text(reply.text)}")
             for c in reply.citations:

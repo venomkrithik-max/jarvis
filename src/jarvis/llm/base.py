@@ -44,7 +44,15 @@ class LLMResponse:
 
 
 class ProviderError(RuntimeError):
-    """A provider failed in a way the user should see as a plain message (no traceback)."""
+    """A provider failed in a way the user should see as a plain message (no traceback).
+
+    The message is the one line shown; `kind` names the cause (e.g. quota_daily) and `detail`
+    holds the raw error for data/errors.log (jarvis.errors), never for the screen."""
+
+    def __init__(self, message: str, *, kind: str = "", detail: str = "") -> None:
+        super().__init__(message)
+        self.kind = kind
+        self.detail = detail or message
 
 
 PROVIDERS = ("fake", "gemini", "local")

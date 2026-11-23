@@ -125,6 +125,7 @@ Everything is under `data/` in the project folder (gitignored), unless noted.
 | `.env` | Settings only (no secrets) |
 | Keychain | The Gemini API key, and the local server's API key |
 | `data/llama-server.pid`, `data/llama-server.log` | The local server's process id and log (no key, no prompts) |
+| `data/errors.log` | Full text of errors shown as one line on screen: time, where, kind, the provider's error body (keys masked, no prompts or notes). Readable only by you (0600) |
 
 Conversations are not saved. In `jarvis chat` and `jarvis voice`, the last few docs/general
 exchanges are kept in memory for follow-ups and are gone when you quit (or type `/new`).

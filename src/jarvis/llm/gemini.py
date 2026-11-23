@@ -185,7 +185,16 @@ class GeminiProvider:
                 self._sleep(min(float(retry_after), 10.0) if retry_after.isdigit() else 2.0)
                 continue
             if resp.status_code >= 400:
-                raise ProviderError(self._explain(resp))
+                kind = ""
+                if resp.status_code == 429:
+                    from jarvis.errors import classify_gemini_429
+
+                    kind = classify_gemini_429(resp.text)[0]
+                raise ProviderError(
+                    self._explain(resp),
+                    kind=kind or f"http_{resp.status_code}",
+                    detail=f"HTTP {resp.status_code}: {resp.text[:4000]}",
+                )
             try:
                 return resp.json()
             except ValueError:
@@ -193,6 +202,10 @@ class GeminiProvider:
 
     def _explain(self, resp: httpx.Response) -> str:
         code, msg = resp.status_code, self._api_message(resp)
+        if code == 429:
+            from jarvis.errors import classify_gemini_429
+
+            return classify_gemini_429(resp.text)[1]
         if code in (401, 403):
             return f"Gemini rejected the request ({code}): check the key (`jarvis key set`). {msg}"
         if code == 404:

@@ -79,7 +79,7 @@ def test_provider_errors_print_a_plain_message(data_dir, monkeypatch, capsys):
     assert cli.main(["chat", "When is the exam fee due?"]) == 1
     assert cli.main(["ask", "When is the exam fee due?"]) == 1
     out = capsys.readouterr()
-    assert out.out.count("LLM provider error: GEMINI_API_KEY is not set") == 2
+    assert out.out.count("Error: GEMINI_API_KEY is not set") == 2
     assert "Traceback" not in out.out + out.err
 
 

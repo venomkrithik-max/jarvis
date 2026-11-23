@@ -211,7 +211,15 @@ CHAT_HELP = """Type a question. Commands:
 QUIT_WORDS = {"quit", "exit", "q", "bye jarvis"}
 
 
-def chat_loop(assistant, trace: bool = False) -> int:
+def show_error(exc: BaseException, data_dir=None, where: str = "") -> None:
+    """One plain line on screen; the full error in data/errors.log."""
+    from jarvis.errors import explain, log_error
+
+    logged = log_error(data_dir, exc, where) if data_dir is not None else None
+    print(f"Error: {explain(exc)}" + (f"  (details: {logged})" if logged else ""))
+
+
+def chat_loop(assistant, trace: bool = False, data_dir=None) -> int:
     from jarvis.router import Mode
 
     print("Jarvis: ask me anything. Type /help for commands, quit to leave.")
@@ -245,7 +253,7 @@ def chat_loop(assistant, trace: bool = False) -> int:
         try:
             print_reply(assistant.ask(line, mode=mode), trace=trace)
         except ProviderError as exc:  # keep the session alive
-            print(f"LLM provider error: {exc}")
+            show_error(exc, data_dir, "chat")
         last = line
         print()
 
@@ -271,7 +279,7 @@ def cmd_chat(args, settings: Settings) -> int:
     assistant = build_assistant(settings, _cli_confirm(args.yes))
     show_morning_summary(settings)
     if not args.question:
-        return chat_loop(assistant, trace=args.trace)
+        return chat_loop(assistant, trace=args.trace, data_dir=settings.data_dir)
     mode = Mode(args.mode) if args.mode else None
     print_reply(assistant.ask(args.question, mode=mode), trace=args.trace)
     return 0
@@ -806,7 +814,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         return args.func(args, settings)
     except ProviderError as exc:  # plain message, no traceback
-        print(f"LLM provider error: {exc}")
+        show_error(exc, settings.data_dir, getattr(args.func, "__name__", ""))
         return 1
 
 
