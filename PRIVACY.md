@@ -67,6 +67,7 @@ table below describes the default `JARVIS_DOCS_PROVIDER=gemini`, and the public-
 | `jarvis voice-setup` (asks first) | Hugging Face (`Systran/faster-whisper-*`) | The speech model, saved in `data/models/` |
 | A local model (only when you choose and download one) | Hugging Face (`unsloth/Qwen3.5-4B-GGUF`, chosen 2026-11-22), saved in `data/models/llm/` | Jarvis never downloads models itself |
 | `brew install llama.cpp` | Homebrew | The llama.cpp runtime |
+| `jarvis voice-setup --kokoro` (asks first) | GitHub (`thewh1teagle/kokoro-onnx`, release `model-files-v1.0`) | The Kokoro voice (120.6 MB), saved in `data/models/kokoro/`, checked against pinned SHA-256s |
 | `jarvis fetch URL` (you run it) | The URL you give, plus its `robots.txt` | One page or file, saved in your notes folder under `<host>/`. Private and local addresses are refused |
 | `pip install` | PyPI | Packages |
 

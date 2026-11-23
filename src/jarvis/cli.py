@@ -7,6 +7,7 @@ import argparse
 import getpass
 import json
 import logging
+import subprocess
 import sys
 import time
 from datetime import timedelta
@@ -296,6 +297,7 @@ def cmd_chat(args, settings: Settings) -> int:
 
 def cmd_voice(args, settings: Settings) -> int:
     from jarvis.voice import (
+        RenderedSpeaker,
         SaySpeaker,
         SoundDeviceRecorder,
         VoiceSession,
@@ -307,7 +309,9 @@ def cmd_voice(args, settings: Settings) -> int:
         transcriber = WhisperTranscriber(
             settings.whisper_model, settings.models_dir, vocab=settings.voice_vocab
         )
-        session = VoiceSession(SoundDeviceRecorder(), transcriber, SaySpeaker(_voice(settings)))
+        engine, render = _speech(settings)
+        speaker = SaySpeaker(_voice(settings)) if engine == "macos" else RenderedSpeaker(render)
+        session = VoiceSession(SoundDeviceRecorder(), transcriber, speaker)
         session.assistant = build_assistant(settings, session.confirm)
         show_morning_summary(settings)
         session.run()
@@ -358,7 +362,7 @@ def cmd_companion(args, settings: Settings) -> int:
     engine = Engine(
         orb=orb, recorder=StreamRecorder(), transcriber=transcriber,
         assistant=build_assistant(settings, confirm),
-        speaker=None if args.no_speak else WavSpeaker(voice=_voice(settings)),
+        speaker=None if args.no_speak else WavSpeaker(render=_speech(settings)[1]),
         render=lambda reply: format_reply(reply, args.trace), speakable=speakable,
         explain=explain,
     )  # fmt: skip
@@ -374,6 +378,14 @@ def cmd_companion(args, settings: Settings) -> int:
         print(f"Error: {exc}")
         return 1
     return 0
+
+
+def _speech(settings: Settings):
+    """(engine used, render): JARVIS_VOICE_ENGINE, with Kokoro falling back to macOS."""
+    from jarvis import tts
+
+    return tts.choose(settings.voice_engine, settings.models_dir, macos_voice=_voice(settings),
+                      kokoro_voice=settings.kokoro_voice)  # fmt: skip
 
 
 def _voice(settings: Settings) -> str | None:
@@ -394,6 +406,8 @@ def cmd_voices(args, settings: Settings) -> int:
         print("No voices found (is `say` available?).")
         return 1
     current, warning = voices.resolve(settings.voice, found)
+    if args.compare:
+        return _compare_voices(settings, args.compare)
     print(f"{'Voice':<12} {'Locale':<7} {'Quality':<10} Full name")
     for v in found:
         mark = "  <- JARVIS_VOICE" if v.name == current else ""
@@ -408,8 +422,28 @@ def cmd_voices(args, settings: Settings) -> int:
     return 0
 
 
+def _compare_voices(settings: Settings, text: str) -> int:
+    """Speak the same sentence with the macOS voice, then Kokoro (both local)."""
+    from jarvis import tts
+
+    mac = _voice(settings)
+    print(f"1/2 macOS voice: {mac or 'system default'}")
+    tts.play(*tts.macos_render(mac)(text))
+    try:
+        kokoro = tts.KokoroVoice(settings.models_dir, settings.kokoro_voice)
+    except tts.TTSUnavailable as exc:
+        print(f"2/2 Kokoro isn't available: {exc}")
+        return 1
+    print(f"2/2 Kokoro: {settings.kokoro_voice}")
+    tts.play(*kokoro.render(text))
+    return 0
+
+
 def cmd_voice_setup(args, settings: Settings) -> int:
     from jarvis import voice
+
+    if args.kokoro:
+        return _kokoro_setup(args, settings)
 
     model = args.model or settings.whisper_model
     size = voice.MODEL_SIZES_MB.get(model, "?")
@@ -429,6 +463,35 @@ def cmd_voice_setup(args, settings: Settings) -> int:
         return 0
     path = voice.download_model(model, settings.models_dir)
     print(f"Saved to {path}. Now run: jarvis voice")
+    return 0
+
+
+def _kokoro_setup(args, settings: Settings) -> int:
+    from jarvis import tts
+
+    folder = tts.kokoro_dir(settings.models_dir)
+    try:
+        tts.check_files(folder)
+        print(f"Kokoro is already in {folder} (checksums match).")
+        return 0
+    except tts.TTSUnavailable:
+        pass
+    answer = _yes_no(
+        f"Download the Kokoro voice ({tts.KOKORO_MB} MB: int8 model + voices, from GitHub "
+        f"thewh1teagle/kokoro-onnx, model-files-v1.0) into {folder}? [y/N] ", args.yes,
+    )  # fmt: skip
+    if answer is None:
+        print("Refusing to download without confirmation; rerun with --yes.")
+        return 1
+    if not answer:
+        print("Nothing downloaded.")
+        return 0
+    try:
+        tts.download_kokoro(settings.models_dir)
+    except (tts.TTSUnavailable, OSError, subprocess.SubprocessError) as exc:
+        print(f"Kokoro download failed: {exc}")
+        return 1
+    print(f"Saved to {folder} (checksums verified). Set JARVIS_VOICE_ENGINE=kokoro in .env.")
     return 0
 
 
@@ -850,6 +913,7 @@ def main(argv: list[str] | None = None) -> int:
 
     p = sub.add_parser("voice-setup", help="download the speech model (asks first)")
     p.add_argument("--model", choices=["tiny.en", "base.en", "small.en"])
+    p.add_argument("--kokoro", action="store_true", help="the Kokoro neural voice (~121 MB)")
     p.add_argument("--yes", action="store_true", help="don't ask before downloading")
     p.set_defaults(func=cmd_voice_setup)
 
@@ -900,6 +964,7 @@ def main(argv: list[str] | None = None) -> int:
 
     p = sub.add_parser("voices", help="list macOS voices (JARVIS_VOICE picks one)")
     p.add_argument("--lang", default="en", help="language prefix, default en")
+    p.add_argument("--compare", metavar="TEXT", help="speak TEXT with the macOS voice, then Kokoro")
     p.set_defaults(func=cmd_voices)
 
     p = sub.add_parser(

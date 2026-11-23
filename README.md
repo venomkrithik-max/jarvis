@@ -189,6 +189,22 @@ are free downloads from Apple: System Settings > Accessibility > Spoken Content 
 (UK))"`. An unknown name falls back to the macOS default with a warning. All voices run on
 this Mac; Jarvis has no cloud voice.
 
+**Switching engines.** `JARVIS_VOICE_ENGINE` picks who speaks:
+
+```bash
+pip install -e '.[kokoro]'          # kokoro-onnx (its phonemizer/espeak-ng are GPL-3.0)
+jarvis voice-setup --kokoro         # asks first: 120.6 MB from GitHub kokoro-onnx, checksums pinned
+# in .env:
+#   JARVIS_VOICE_ENGINE=kokoro      # Kokoro-82M neural voice (Apache-2.0 weights), on the CPU
+#   JARVIS_KOKORO_VOICE=bm_george   # British male; also bm_daniel, bm_lewis, bf_emma...
+#   JARVIS_VOICE_ENGINE=macos       # back to `say` with JARVIS_VOICE (the default)
+jarvis voices --compare "Your Machine Learning two test is on Tuesday at eleven thirty."
+```
+
+If Kokoro can't run (not installed, files missing or changed, an error mid-sentence), Jarvis
+says why once and uses the macOS voice. It never falls back to anything online. Kokoro renders
+into memory; no audio file is written.
+
 ### Companion (macOS, Phase 1): talk from any app
 
 ```bash

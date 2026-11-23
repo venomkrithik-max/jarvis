@@ -289,6 +289,20 @@ class SaySpeaker:
                                check=False, timeout=180)  # fmt: skip
 
 
+class RenderedSpeaker:
+    """Speaks rendered audio (Kokoro, or macOS as its fallback) for `jarvis voice`."""
+
+    def __init__(self, render, play=None) -> None:
+        from jarvis.tts import play as default_play
+
+        self.render, self.play = render, play or default_play
+
+    def say(self, text: str) -> None:
+        if text:
+            with contextlib.suppress(KeyboardInterrupt):
+                self.play(*self.render(text))
+
+
 def download_model(model: str, models_dir: Path) -> Path:
     from huggingface_hub import snapshot_download
 

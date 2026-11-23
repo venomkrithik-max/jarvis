@@ -62,6 +62,8 @@ class Settings:
     whisper_model: str = "base.en"
     voice_vocab: str = "Jarvis."
     voice: str = "Daniel"  # macOS voice for spoken replies (jarvis voices lists them)
+    voice_engine: str = "macos"  # macos | kokoro (local neural voice; falls back to macos)
+    kokoro_voice: str = "bm_george"
     orb_size: str = "default"  # companion orb: default | small
     morning_summary: bool = True
     general_provider: str = ""  # "" = same as llm_provider; e.g. "local" for general answers
@@ -111,6 +113,8 @@ class Settings:
             ),  # fmt: skip
             voice_vocab=env("JARVIS_VOICE_VOCAB", "Jarvis."),
             voice=env("JARVIS_VOICE", "Daniel").strip(),
+            voice_engine=_choice("JARVIS_VOICE_ENGINE", ("macos", "kokoro"), "macos"),
+            kokoro_voice=env("JARVIS_KOKORO_VOICE", "bm_george").strip() or "bm_george",
             orb_size=_choice("JARVIS_ORB_SIZE", ("default", "small"), "default"),
             morning_summary=env("JARVIS_MORNING_SUMMARY", "1").strip().lower()
             not in ("0", "false", "no", "off"),
