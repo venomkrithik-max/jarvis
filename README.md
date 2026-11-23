@@ -179,6 +179,29 @@ jarvis voice                   # Enter = start recording, Enter = stop; say or t
   If it reports silence, go to System Settings > Privacy & Security > Microphone, turn that app
   on, and restart it.
 
+### Companion (macOS, Phase 1): talk from any app
+
+```bash
+pip install -e '.[companion]'   # PyObjC (Cocoa + Quartz), plus the voice packages
+jarvis companion                # Ctrl-C in this terminal to quit; --no-speak, --trace
+```
+
+- **Hold Ctrl+Alt** (alone) to talk, let go to send. Any other key while holding cancels, so
+  your Ctrl+Alt shortcuts still work. **Tap Option+Command** for a small typed box (Enter
+  sends, Esc closes). **Esc** stops Jarvis speaking.
+- A small orb sits bottom-right, always on top. Clicks pass through it and it never takes
+  focus. It's dim when idle, blue while listening, amber while thinking, green while speaking,
+  red briefly on an error, and ripples with your voice and Jarvis's.
+- Replies print in the terminal and are spoken. Saves ask in a dialog (Save / Don't save).
+- Same rules as `jarvis chat`: private notes stay on this Mac, nothing is remembered unless
+  you confirm it, no silent switch to Gemini. It never clicks or types in other apps.
+- **macOS permissions** (for the app you run it from, e.g. Terminal):
+  - **Input Monitoring**, on the first `jarvis companion`: macOS adds Terminal to the list;
+    turn it on in System Settings > Privacy & Security > Input Monitoring, quit and reopen
+    Terminal, run it again. The listener is listen-only: it sees modifier keys and "a key went
+    down" (and whether it was Esc), never which character.
+  - **Microphone**, the first time you hold Ctrl+Alt (already on if `jarvis voice` worked).
+
 ## LLM provider: Gemini
 
 The default provider is `fake`, an offline heuristic used for tests and CI. To use Google Gemini:

@@ -28,7 +28,7 @@ table below describes the default `JARVIS_DOCS_PROVIDER=gemini`, and the public-
 | General questions (`--mode general`, `/general`, or the fallback after a docs miss) | The question, today's date and, in `jarvis chat`/`voice`, the last few *general* questions and answers from the same session. No notes, no memory |
 | The router, for a question its rules can't place | The question text only |
 | Personal mode (reminders, notes, tasks, `jarvis daily`) | **Nothing.** Personal mode never calls the LLM |
-| Voice | The transcript of what you said, under the same rules as typed text. Audio never leaves the Mac |
+| Voice (`jarvis voice`, `jarvis companion`) | The transcript of what you said, under the same rules as typed text. Audio never leaves the Mac |
 
 - The API key goes in the `x-goog-api-key` request header over HTTPS. It is never put in a URL,
   log, prompt or error message.
@@ -85,6 +85,11 @@ notes) are not exposed over MCP.
 
 - Notes, tasks and reminders (`data/memory.json`, `data/reminders.json`)
 - Audio from the microphone (kept in memory for one turn, never written to disk)
+- Keys: `jarvis companion`'s listener is listen-only and sees only modifier keys and "a key
+  went down" (plus Esc), never characters; nothing about keys is stored
+- Jarvis's spoken replies in `jarvis companion`: `say` renders the reply to a WAV in a
+  private temp folder, which is read into memory and deleted at once (it holds only the reply
+  already on screen)
 - Reminder notifications and the morning summary: shown locally by macOS, no LLM involved
 - Your notes folder, except the passages retrieved for a question sent to Gemini (or to an
   MCP client). With `JARVIS_DOCS_PROVIDER=auto|local`, only passages from notes marked

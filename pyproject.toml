@@ -20,6 +20,11 @@ dependencies = [
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.6"]
 voice = ["faster-whisper>=1.1", "sounddevice>=0.5", "numpy>=1.26"]
+companion = [
+    "faster-whisper>=1.1", "sounddevice>=0.5", "numpy>=1.26",
+    "pyobjc-framework-Cocoa>=11; sys_platform == 'darwin'",
+    "pyobjc-framework-Quartz>=11; sys_platform == 'darwin'",
+]
 
 [project.scripts]
 jarvis = "jarvis.cli:main"

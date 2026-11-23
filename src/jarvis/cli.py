@@ -187,24 +187,28 @@ def _docs_gate(settings: Settings, store, clock):
                     max_distance=settings.max_distance, ctx=settings.local_ctx)  # fmt: skip
 
 
-def print_reply(reply, trace: bool = False) -> None:
+def format_reply(reply, trace: bool = False) -> str:
     from jarvis.textfmt import plain_text
 
-    print(f"{reply.label} {plain_text(reply.text)}")  # label after: a leading bullet stays a bullet
+    lines = [f"{reply.label} {plain_text(reply.text)}"]  # label after: a bullet stays a bullet
     shown = reply.citations or (
         reply.sources if reply.stop_reason in ("unverified", "unsure") else []
     )
     if shown:
-        print("\nSources:" if reply.citations else "\nRetrieved (unverified):")
-        for c in shown:
-            print("  " + c.label())
+        lines.append("\nSources:" if reply.citations else "\nRetrieved (unverified):")
+        lines += ["  " + c.label() for c in shown]
     if trace:
-        print(f"\nRoute: {reply.route.mode} via {reply.route.stage} ({reply.route.reason}); "
-              f"stop={reply.stop_reason}")  # fmt: skip
+        lines.append(f"\nRoute: {reply.route.mode} via {reply.route.stage} ({reply.route.reason}); "
+                     f"stop={reply.stop_reason}")  # fmt: skip
         if getattr(reply, "detail", ""):
-            print(f"Docs: {reply.detail}")
+            lines.append(f"Docs: {reply.detail}")
         for t in reply.trace:
-            print(f"  -> {t.name}({json.dumps(t.arguments)})  [{t.decision}] {t.outcome}")
+            lines.append(f"  -> {t.name}({json.dumps(t.arguments)})  [{t.decision}] {t.outcome}")
+    return "\n".join(lines)
+
+
+def print_reply(reply, trace: bool = False) -> None:
+    print(format_reply(reply, trace))
 
 
 CHAT_HELP = """Type a question. Commands:
@@ -309,6 +313,65 @@ def cmd_voice(args, settings: Settings) -> int:
         session.run()
     except VoiceSetupError as exc:
         print(exc)
+        return 1
+    return 0
+
+
+def cmd_companion(args, settings: Settings) -> int:
+    """Push-to-talk from anywhere (hold Ctrl+Alt), an orb, and a typed box (tap Option+Command)."""
+    if sys.platform != "darwin":
+        print("jarvis companion runs on macOS only.")
+        return 1
+    try:
+        from jarvis.companion import macos
+    except ImportError:
+        print("The companion needs PyObjC: pip install -e '.[companion]'")
+        return 1
+    from jarvis.companion.audio import StreamRecorder, WavSpeaker
+    from jarvis.companion.engine import Engine
+    from jarvis.companion.state import OrbModel
+    from jarvis.errors import explain
+    from jarvis.voice import VoiceSetupError, WhisperTranscriber, describe, speakable
+
+    if not macos.listen_access(request=True):
+        print(
+            "Jarvis needs Input Monitoring to hear Ctrl+Alt from any app.\n"
+            "  1. System Settings > Privacy & Security > Input Monitoring: turn on the app you\n"
+            "     run Jarvis from (Terminal, iTerm or VS Code). macOS may have just added it.\n"
+            "  2. Quit and reopen that app, then run `jarvis companion` again.\n"
+            'The listener is listen-only: it sees modifier keys and "a key was pressed", never '
+            "what you type."
+        )
+        return 1
+    try:
+        transcriber = WhisperTranscriber(settings.whisper_model, settings.models_dir,
+                                         vocab=settings.voice_vocab)  # fmt: skip
+    except VoiceSetupError as exc:
+        print(exc)
+        return 1
+    holder: dict = {}
+
+    def confirm(call, verdict) -> bool:  # a dialog, answered on screen
+        return holder["controller"].confirm(f"Save {describe(call)}?")
+
+    orb = OrbModel()
+    engine = Engine(
+        orb=orb, recorder=StreamRecorder(), transcriber=transcriber,
+        assistant=build_assistant(settings, confirm),
+        speaker=None if args.no_speak else WavSpeaker(),
+        render=lambda reply: format_reply(reply, args.trace), speakable=speakable,
+        explain=explain,
+    )  # fmt: skip
+    controller = macos.make_controller(engine, orb)
+    holder["controller"] = controller
+    show_morning_summary(settings)
+    print("Jarvis companion is running. Hold Ctrl+Alt to talk, tap Option+Command to type, Esc "
+          "stops speech. Ctrl-C here to quit.\nThe first time you talk, macOS asks for the "
+          "Microphone for this app.")  # fmt: skip
+    try:
+        macos.run_controller(controller)
+    except RuntimeError as exc:
+        print(f"Error: {exc}")
         return 1
     return 0
 
@@ -802,6 +865,13 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("action", choices=["start", "stop", "status"])
     p.add_argument("--cpu", action="store_true", help="CPU only (-ngl 0)")
     p.set_defaults(func=cmd_local)
+
+    p = sub.add_parser(
+        "companion", help="hold Ctrl+Alt to talk from any app; orb; tap Option+Command to type"
+    )
+    p.add_argument("--no-speak", action="store_true", help="print replies without speaking")
+    p.add_argument("--trace", action="store_true", help="show routes and tool calls")
+    p.set_defaults(func=cmd_companion)
 
     p = sub.add_parser("key", help="save/check/remove the Gemini API key in the macOS Keychain")
     p.add_argument("action", choices=["set", "status", "clear"])
