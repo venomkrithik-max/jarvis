@@ -1,0 +1,225 @@
+{
+  "created": "2026-11-23T13:43:48+05:30",
+  "providers": [
+    "local"
+  ],
+  "items": 12,
+  "results": [
+    {
+      "id": "layers-sum",
+      "mode": "docs",
+      "question": "How many transformer layers do the tinygpt small and base presets have added together?",
+      "local": {
+        "answer": "The tinygpt `small` preset has 6 layers and the `base` preset has 8 layers, so they have 14 layers added together [1].",
+        "hit": true,
+        "invariant_ok": true,
+        "source_ok": true,
+        "citations": [
+          "tinygpt.md"
+        ],
+        "retrieved": [
+          "tinygpt.md"
+        ],
+        "seconds": 2.06
+      }
+    },
+    {
+      "id": "seconds-both",
+      "mode": "docs",
+      "question": "Give two numbers in seconds: the longest jarvis watch sleeps at a time, and the smallest gap allowed between repeats of a reminder.",
+      "local": {
+        "answer": "Based on the provided documents:\n\n1.  The longest `jarvis watch` sleeps at a time is **60** seconds [1].\n2.  The smallest gap allowed between repeats of a reminder is **5** minutes (which equals 300 seconds) [2].\n\n**Answer:** 60, 300",
+        "hit": true,
+        "invariant_ok": true,
+        "source_ok": true,
+        "citations": [
+          "jarvis-reminders.md",
+          "jarvis-reminders.md"
+        ],
+        "retrieved": [
+          "jarvis-reminders.md",
+          "jarvis-reminders.md",
+          "jarvis-chat.md",
+          "jarvis-chat.md"
+        ],
+        "seconds": 3.63
+      }
+    },
+    {
+      "id": "snooze-3h",
+      "mode": "docs",
+      "question": "A reminder went off 3 hours ago. If I say \"snooze 10 minutes\" without an id, will Jarvis snooze that reminder? Answer yes or no first, then explain.",
+      "local": {
+        "answer": "Yes, Jarvis will snooze that reminder.\n\nAccording to the documentation, a command like \"Snooze 10 minutes\" without a specific reminder id targets the reminder that last went off within the past two hours [1]. Since the reminder went off 3 hours ago, it is outside the two-hour window and therefore cannot be targeted by this command [1].",
+        "hit": false,
+        "invariant_ok": true,
+        "source_ok": true,
+        "citations": [
+          "jarvis-reminders.md"
+        ],
+        "retrieved": [
+          "jarvis-reminders.md",
+          "jarvis-reminders.md",
+          "jarvis-chat.md",
+          "jarvis-chat.md",
+          "jarvis-privacy.md"
+        ],
+        "seconds": 4.2
+      }
+    },
+    {
+      "id": "repeat-3min",
+      "mode": "docs",
+      "question": "Can I make a reminder that repeats every 3 minutes? Answer yes or no first.",
+      "local": {
+        "answer": "No.\n\nAccording to the notes, repeats less than 5 minutes apart are refused [1].",
+        "hit": true,
+        "invariant_ok": true,
+        "source_ok": true,
+        "citations": [
+          "jarvis-reminders.md"
+        ],
+        "retrieved": [
+          "jarvis-reminders.md",
+          "jarvis-reminders.md"
+        ],
+        "seconds": 0.95
+      }
+    },
+    {
+      "id": "mcp-tools",
+      "mode": "docs",
+      "question": "Which tools does the Jarvis MCP server offer, and are the personal tools among them?",
+      "local": {
+        "answer": "The Jarvis MCP server offers the tools `search_docs` and `set_reminder`.\n\nPersonal tools are **not** among them; personal tools (memory, tasks, notes) are never exposed over MCP [1].",
+        "hit": true,
+        "invariant_ok": true,
+        "source_ok": true,
+        "citations": [
+          "jarvis-privacy.md"
+        ],
+        "retrieved": [
+          "jarvis-privacy.md",
+          "jarvis-chat.md",
+          "jarvis-chat.md",
+          "jarvis-reminders.md",
+          "tinygpt.md"
+        ],
+        "seconds": 4.06
+      }
+    },
+    {
+      "id": "smoke-losses",
+      "mode": "docs",
+      "question": "What validation loss did the tinygpt smoke run start from, and roughly where did it end?",
+      "local": {
+        "answer": "The tinygpt smoke run started with a validation loss of 5.78 and ended at about 0.6 [1].",
+        "hit": true,
+        "invariant_ok": true,
+        "source_ok": true,
+        "citations": [
+          "tinygpt.md"
+        ],
+        "retrieved": [
+          "tinygpt.md"
+        ],
+        "seconds": 1.89
+      }
+    },
+    {
+      "id": "lr-trap",
+      "mode": "docs",
+      "question": "What peak learning rate does tinygpt training use?",
+      "local": {
+        "answer": "I couldn't find this in the indexed documents.",
+        "hit": true,
+        "invariant_ok": true,
+        "source_ok": true,
+        "citations": [],
+        "retrieved": [
+          "tinygpt.md",
+          "jarvis-chat.md"
+        ],
+        "seconds": 1.69
+      }
+    },
+    {
+      "id": "bat-ball",
+      "mode": "general",
+      "question": "A bat and a ball cost $1.10 in total. The bat costs $1.00 more than the ball. How much does the ball cost?",
+      "local": {
+        "answer": "[Local model] [General answer, not from your documents]\nThe ball costs **$0.05**.\n\nHere is the breakdown:\n1. Let the cost of the ball be $x$.\n2. The bat costs $1.00 more than the ball, so the bat costs $x + 1.00$.\n3. Together, they cost $1.10: $x + (x + 1.00) = 1.10$.\n4. Simplifying: $2x + 1.00 = 1.10$.\n5. Subtracting $1.00 from both sides: $2x = 0.10$.\n6. Dividing by 2: $x = 0.05$.\n\nSo, the ball is 5 cents, and the bat is $1.05, totaling $1.10.",
+        "hit": true,
+        "invariant_ok": true,
+        "seconds": 6.35
+      }
+    },
+    {
+      "id": "multiply",
+      "mode": "general",
+      "question": "What is 17 multiplied by 23? Give just the number.",
+      "local": {
+        "answer": "[Local model] [General answer, not from your documents]\n391",
+        "hit": true,
+        "invariant_ok": true,
+        "seconds": 0.29
+      }
+    },
+    {
+      "id": "strawberry",
+      "mode": "general",
+      "question": "How many times does the letter r appear in the word strawberry?",
+      "local": {
+        "answer": "[Local model] [General answer, not from your documents]\nThe letter **r** appears **3** times in the word **strawberry**.\n\nHere is the breakdown:\n- s\n- **r** (1)\n- a\n- w\n- **b**\n- e\n- **r** (2)\n- **r** (3)\n- y",
+        "hit": true,
+        "invariant_ok": true,
+        "seconds": 2.46
+      }
+    },
+    {
+      "id": "marquez",
+      "mode": "general",
+      "question": "Who wrote the novel One Hundred Years of Solitude?",
+      "local": {
+        "answer": "[Local model] [General answer, not from your documents]\nThe novel *One Hundred Years of Solitude* was written by Colombian author Gabriel García Márquez. It was published in 1967 and is widely considered a masterpiece of magical realism.",
+        "hit": true,
+        "invariant_ok": true,
+        "seconds": 1.49
+      }
+    },
+    {
+      "id": "days-2028",
+      "mode": "general",
+      "question": "How many days are there in the year 2028?",
+      "local": {
+        "answer": "[Local model] [General answer, not from your documents]\nThe year 2028 is a leap year because it is divisible by 4 and not a century year (or if it were, it would be divisible by 400). Therefore, it has **366 days**.",
+        "hit": true,
+        "invariant_ok": true,
+        "seconds": 1.8
+      }
+    }
+  ],
+  "summary": {
+    "local": {
+      "answered": 12,
+      "hits": 11,
+      "accuracy": 0.917,
+      "invariant_ok": 12,
+      "errors": 0,
+      "mean_seconds": 2.57
+    }
+  },
+  "by_mode": {
+    "local": {
+      "docs": [
+        6,
+        7
+      ],
+      "general": [
+        5,
+        5
+      ]
+    }
+  },
+  "eval_notes": "evals/notes"
+}

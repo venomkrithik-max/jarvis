@@ -1,6 +1,6 @@
 # STATUS
 
-_Last updated: 2026-11-23 (session 9: private notes stay local, claim check, hybrid search, close-match routing, companion Phase 1, tinygpt on the GPU)_
+_Last updated: 2026-11-23 (session 11: resume-ready; earlier, session 9: private notes stay local, claim check, hybrid search, close-match routing, companion Phase 1, tinygpt on the GPU)_
 
 Jarvis is a personal assistant and second brain over your own files. Design:
 [docs/DESIGN.md](docs/DESIGN.md). Privacy: [PRIVACY.md](PRIVACY.md).
@@ -341,6 +341,18 @@ This was the first real-API run of the Gemini adapter (only mocks before). `.env
 4. **Screen explain** (`bc3c6b5`): opt-in, checks for a local vision model first (none loaded
    now: "unavailable", nothing captured), one screenshot, preview + confirm, local only.
 - 826 tests pass. Not done: a local vision model (needs a download you approve).
+
+## Session 11 (2026-11-23): resume-ready, no new features
+
+- tinygpt finished: 20,000 steps, train 1.418 / val 1.437, 12.3M params, ~3.3 h on the M4 GPU;
+  nanogpt/README.md rewritten with results, curve, samples and limits (`37176ef`).
+- `jarvis eval` after the quota reset (reports in docs/eval-results/):
+  notes Gemini 12/12, local 12/12; general Gemini 10/12 (2 not run: free daily quota after
+  ~20 requests), local 12/12; hard local 11/12, Gemini not measured (quota).
+- README is now one page (architecture diagram, run, private by default, commands, measured
+  results); the full guide moved to docs/USAGE.md. docs/RESUME.md has three bullets using
+  only measured numbers. 826 + 52 tests pass. llama-server stopped.
+- Left: the Gemini half of the hard set and the 2 general questions, on a day with quota.
 
 ## Known limits
 

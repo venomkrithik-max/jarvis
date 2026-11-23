@@ -1,0 +1,242 @@
+{
+  "created": "2026-11-23T13:43:03+05:30",
+  "providers": [
+    "gemini",
+    "local"
+  ],
+  "items": 12,
+  "results": [
+    {
+      "id": "capital-japan",
+      "mode": "general",
+      "question": "What is the capital of Japan?",
+      "gemini": {
+        "answer": "[General answer, not from your documents]\nThe capital of Japan is Tokyo.",
+        "hit": true,
+        "invariant_ok": true,
+        "seconds": 20.45
+      },
+      "local": {
+        "answer": "[Local model] [General answer, not from your documents]\nThe capital of Japan is Tokyo.",
+        "hit": true,
+        "invariant_ok": true,
+        "seconds": 0.76
+      }
+    },
+    {
+      "id": "byte-bits",
+      "mode": "general",
+      "question": "How many bits are in a byte?",
+      "gemini": {
+        "answer": "[General answer, not from your documents]\nThere are **8 bits** in a standard byte.",
+        "hit": true,
+        "invariant_ok": true,
+        "seconds": 23.04
+      },
+      "local": {
+        "answer": "[Local model] [General answer, not from your documents]\nThere are **8 bits** in a byte.",
+        "hit": true,
+        "invariant_ok": true,
+        "seconds": 0.49
+      }
+    },
+    {
+      "id": "cpu",
+      "mode": "general",
+      "question": "What does CPU stand for?",
+      "gemini": {
+        "answer": "[General answer, not from your documents]\nCPU stands for **Central Processing Unit**. \n\nIt is the primary component of a computer that performs instructions, executes calculations, and manages data flow, often referred to as the \"brain\" of the computer.",
+        "hit": true,
+        "invariant_ok": true,
+        "seconds": 5.37
+      },
+      "local": {
+        "answer": "[Local model] [General answer, not from your documents]\nCPU stands for **Central Processing Unit**. It is often referred to as the \"brain\" of a computer, as it is the primary component that executes instructions and processes data.",
+        "hit": true,
+        "invariant_ok": true,
+        "seconds": 1.33
+      }
+    },
+    {
+      "id": "ram",
+      "mode": "general",
+      "question": "What does RAM stand for?",
+      "gemini": {
+        "answer": "[General answer, not from your documents]\nRAM stands for **Random Access Memory**. \n\nIt is a type of short-term computer memory that temporarily stores data the system is currently using or processing, allowing the CPU to access it quickly.",
+        "hit": true,
+        "invariant_ok": true,
+        "seconds": 9.04
+      },
+      "local": {
+        "answer": "[Local model] [General answer, not from your documents]\nRAM stands for **Random Access Memory**. It is a type of computer memory that allows data to be read and written in any order, making it essential for the quick processing of data by the CPU.",
+        "hit": true,
+        "invariant_ok": true,
+        "seconds": 1.48
+      }
+    },
+    {
+      "id": "austen",
+      "mode": "general",
+      "question": "Who wrote the novel Pride and Prejudice?",
+      "gemini": {
+        "answer": "[General answer, not from your documents]\n*Pride and Prejudice* was written by Jane Austen. It was first published in 1813.",
+        "hit": true,
+        "invariant_ok": true,
+        "seconds": 10.97
+      },
+      "local": {
+        "answer": "[Local model] [General answer, not from your documents]\nThe novel *Pride and Prejudice* was written by **Jane Austen**. It was first published in 1813.",
+        "hit": true,
+        "invariant_ok": true,
+        "seconds": 1.17
+      }
+    },
+    {
+      "id": "gold",
+      "mode": "general",
+      "question": "What is the chemical symbol for gold?",
+      "gemini": {
+        "answer": "[General answer, not from your documents]\nThe chemical symbol for gold is **Au** (derived from the Latin word *aurum*, meaning \"shining dawn\").",
+        "hit": true,
+        "invariant_ok": true,
+        "seconds": 26.69
+      },
+      "local": {
+        "answer": "[Local model] [General answer, not from your documents]\nThe chemical symbol for gold is **Au**. This comes from its Latin name, *aurum*.",
+        "hit": true,
+        "invariant_ok": true,
+        "seconds": 0.83
+      }
+    },
+    {
+      "id": "twelve-squared",
+      "mode": "general",
+      "question": "What is 12 times 12?",
+      "gemini": {
+        "answer": "[General answer, not from your documents]\n12 times 12 is 144.",
+        "hit": true,
+        "invariant_ok": true,
+        "seconds": 18.65
+      },
+      "local": {
+        "answer": "[Local model] [General answer, not from your documents]\n12 times 12 is 144.",
+        "hit": true,
+        "invariant_ok": true,
+        "seconds": 0.59
+      }
+    },
+    {
+      "id": "largest-planet",
+      "mode": "general",
+      "question": "Which is the largest planet in the solar system?",
+      "gemini": {
+        "answer": "[General answer, not from your documents]\nThe largest planet in our solar system is Jupiter.",
+        "hit": true,
+        "invariant_ok": true,
+        "seconds": 18.63
+      },
+      "local": {
+        "answer": "[Local model] [General answer, not from your documents]\nThe largest planet in the solar system is **Jupiter**.\n\nIt is a gas giant with a mass more than two and a half times that of all the other planets combined. Its equatorial diameter is approximately 139,820 kilometers (86,881 miles), making it significantly larger than Earth.",
+        "hit": true,
+        "invariant_ok": true,
+        "seconds": 2.43
+      }
+    },
+    {
+      "id": "photosynthesis",
+      "mode": "general",
+      "question": "Which gas do plants take in from the air for photosynthesis?",
+      "gemini": {
+        "answer": "[General answer, not from your documents]\nPlants take in **carbon dioxide** (CO₂) from the air for photosynthesis.",
+        "hit": true,
+        "invariant_ok": true,
+        "seconds": 8.9
+      },
+      "local": {
+        "answer": "[Local model] [General answer, not from your documents]\nPlants take in **carbon dioxide** (CO₂) from the air for photosynthesis.\n\nDuring this process, they use sunlight to convert carbon dioxide and water into glucose (sugar) and oxygen.",
+        "hit": true,
+        "invariant_ok": true,
+        "seconds": 1.57
+      }
+    },
+    {
+      "id": "python-def",
+      "mode": "general",
+      "question": "In Python, which keyword starts a function definition?",
+      "gemini": {
+        "answer": "[General answer, not from your documents]\nIn Python, the **`def`** keyword is used to start a function definition. \n\nFor example:\n\n```python\ndef my_function():\n    print(\"Hello!\")\n```",
+        "hit": true,
+        "invariant_ok": true,
+        "seconds": 17.4
+      },
+      "local": {
+        "answer": "[Local model] [General answer, not from your documents]\nThe keyword that starts a function definition in Python is `def`.\n\nYou use it followed by the function name and parentheses containing any arguments, like this:\n```python\ndef greet(name):\n    print(f\"Hello, {name}!\")\n```",
+        "hit": true,
+        "invariant_ok": true,
+        "seconds": 1.93
+      }
+    },
+    {
+      "id": "boiling",
+      "mode": "general",
+      "question": "At what temperature in Celsius does water boil at sea level?",
+      "gemini": {
+        "error": "Gemini's free daily quota is used up. It resets at midnight Pacific (about 13:30 IST). Until then, general questions can use the local model (JARVIS_GENERAL_PROVIDER=local).",
+        "seconds": 2.8
+      },
+      "local": {
+        "answer": "[Local model] [General answer, not from your documents]\nWater boils at **100°C** at sea level under standard atmospheric pressure.",
+        "hit": true,
+        "invariant_ok": true,
+        "seconds": 0.76
+      }
+    },
+    {
+      "id": "hindi-thanks",
+      "mode": "general",
+      "question": "How do you say 'thank you' in Hindi?",
+      "gemini": {
+        "error": "Gemini's free daily quota is used up. It resets at midnight Pacific (about 13:30 IST). Until then, general questions can use the local model (JARVIS_GENERAL_PROVIDER=local).",
+        "seconds": 2.72
+      },
+      "local": {
+        "answer": "[Local model] [General answer, not from your documents]\nIn Hindi, \"thank you\" is commonly said as **\"Shukriya\"** (शुक्रिया) or **\"Shukrada\"** (शुक्रदाद).\n\n*   **Shukriya** is the most widely used and polite form.\n*   **Shukrada** is also very common and carries a similar meaning.\n\nYou can also say **\"Dhanyavad\"** (धन्यवाद), which is a direct transliteration of the English phrase and is also widely understood.",
+        "hit": true,
+        "invariant_ok": true,
+        "seconds": 3.78
+      }
+    }
+  ],
+  "summary": {
+    "gemini": {
+      "answered": 10,
+      "hits": 10,
+      "accuracy": 0.833,
+      "invariant_ok": 10,
+      "errors": 2,
+      "mean_seconds": 15.91
+    },
+    "local": {
+      "answered": 12,
+      "hits": 12,
+      "accuracy": 1.0,
+      "invariant_ok": 12,
+      "errors": 0,
+      "mean_seconds": 1.43
+    }
+  },
+  "by_mode": {
+    "gemini": {
+      "general": [
+        10,
+        12
+      ]
+    },
+    "local": {
+      "general": [
+        12,
+        12
+      ]
+    }
+  }
+}

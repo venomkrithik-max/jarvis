@@ -1,0 +1,431 @@
+{
+  "created": "2026-11-23T13:37:31+05:30",
+  "providers": [
+    "gemini",
+    "local"
+  ],
+  "items": 12,
+  "results": [
+    {
+      "id": "history-turns",
+      "mode": "docs",
+      "question": "How many earlier exchanges does Jarvis keep in chat history for follow-ups?",
+      "gemini": {
+        "answer": "Jarvis keeps the last 6 docs and general exchanges in memory for follow-up questions, up to 6,000 characters in total [1].",
+        "hit": true,
+        "invariant_ok": true,
+        "source_ok": true,
+        "citations": [
+          "jarvis-chat.md"
+        ],
+        "retrieved": [
+          "jarvis-chat.md",
+          "jarvis-chat.md",
+          "jarvis-reminders.md",
+          "jarvis-reminders.md",
+          "jarvis-privacy.md"
+        ],
+        "seconds": 21.44
+      },
+      "local": {
+        "answer": "Jarvis keeps the last 6 docs and general exchanges in memory for follow-up questions [1].",
+        "hit": true,
+        "invariant_ok": true,
+        "source_ok": true,
+        "citations": [
+          "jarvis-chat.md"
+        ],
+        "retrieved": [
+          "jarvis-chat.md",
+          "jarvis-chat.md",
+          "jarvis-reminders.md",
+          "jarvis-reminders.md",
+          "jarvis-privacy.md"
+        ],
+        "seconds": 3.43
+      }
+    },
+    {
+      "id": "max-distance",
+      "mode": "docs",
+      "question": "What cosine distance cutoff decides whether a passage counts as relevant in docs mode?",
+      "gemini": {
+        "answer": "In docs mode, a passage counts as relevant when its cosine distance is at most 0.8 (the `JARVIS_MAX_DISTANCE` default) [1].",
+        "hit": true,
+        "invariant_ok": true,
+        "source_ok": true,
+        "citations": [
+          "jarvis-chat.md"
+        ],
+        "retrieved": [
+          "jarvis-chat.md"
+        ],
+        "seconds": 9.68
+      },
+      "local": {
+        "answer": "In Docs mode, a passage counts as relevant when its cosine distance is at most 0.8 [1].",
+        "hit": true,
+        "invariant_ok": true,
+        "source_ok": true,
+        "citations": [
+          "jarvis-chat.md"
+        ],
+        "retrieved": [
+          "jarvis-chat.md"
+        ],
+        "seconds": 1.49
+      }
+    },
+    {
+      "id": "watch-sleep",
+      "mode": "docs",
+      "question": "What is the longest jarvis watch sleeps before checking reminders again?",
+      "gemini": {
+        "answer": "`jarvis watch` sleeps until the next reminder is due, but never longer than 60 seconds at a time [1].",
+        "hit": true,
+        "invariant_ok": true,
+        "source_ok": true,
+        "citations": [
+          "jarvis-reminders.md"
+        ],
+        "retrieved": [
+          "jarvis-reminders.md",
+          "jarvis-reminders.md",
+          "jarvis-chat.md",
+          "jarvis-chat.md",
+          "jarvis-privacy.md"
+        ],
+        "seconds": 6.02
+      },
+      "local": {
+        "answer": "The `jarvis watch` command sleeps until the next reminder is due, but never longer than 60 seconds at a time [1].",
+        "hit": true,
+        "invariant_ok": true,
+        "source_ok": true,
+        "citations": [
+          "jarvis-reminders.md"
+        ],
+        "retrieved": [
+          "jarvis-reminders.md",
+          "jarvis-reminders.md",
+          "jarvis-chat.md",
+          "jarvis-chat.md",
+          "jarvis-privacy.md"
+        ],
+        "seconds": 3.38
+      }
+    },
+    {
+      "id": "day-start",
+      "mode": "docs",
+      "question": "At what time does the day start for the morning summary?",
+      "gemini": {
+        "answer": "For the purpose of the morning summary, the day starts at 4 am [2].",
+        "hit": true,
+        "invariant_ok": true,
+        "source_ok": true,
+        "citations": [
+          "jarvis-reminders.md"
+        ],
+        "retrieved": [
+          "jarvis-reminders.md",
+          "jarvis-reminders.md"
+        ],
+        "seconds": 21.83
+      },
+      "local": {
+        "answer": "The day starts at 4 am for the purpose of the morning summary [2].",
+        "hit": true,
+        "invariant_ok": true,
+        "source_ok": true,
+        "citations": [
+          "jarvis-reminders.md"
+        ],
+        "retrieved": [
+          "jarvis-reminders.md",
+          "jarvis-reminders.md"
+        ],
+        "seconds": 1.68
+      }
+    },
+    {
+      "id": "repeat-min",
+      "mode": "docs",
+      "question": "What is the shortest repeat interval Jarvis allows for a reminder?",
+      "gemini": {
+        "answer": "Jarvis refuses reminder repeats that are less than 5 minutes apart [1]. Therefore, the shortest allowed repeat interval is 5 minutes [1].",
+        "hit": true,
+        "invariant_ok": true,
+        "source_ok": true,
+        "citations": [
+          "jarvis-reminders.md"
+        ],
+        "retrieved": [
+          "jarvis-reminders.md",
+          "jarvis-reminders.md",
+          "jarvis-chat.md",
+          "jarvis-chat.md",
+          "jarvis-privacy.md"
+        ],
+        "seconds": 7.19
+      },
+      "local": {
+        "answer": "Jarvis allows a repeat interval of less than 5 minutes, but any repeats less than 5 minutes apart are refused [1].",
+        "hit": true,
+        "invariant_ok": true,
+        "source_ok": true,
+        "citations": [
+          "jarvis-reminders.md"
+        ],
+        "retrieved": [
+          "jarvis-reminders.md",
+          "jarvis-reminders.md",
+          "jarvis-chat.md",
+          "jarvis-chat.md",
+          "jarvis-privacy.md"
+        ],
+        "seconds": 3.25
+      }
+    },
+    {
+      "id": "snooze-window",
+      "mode": "docs",
+      "question": "If I say snooze without a reminder id, how far back does Jarvis look for the reminder that went off?",
+      "gemini": {
+        "answer": "If you say snooze without a reminder id, Jarvis targets the reminder that last went off within the past 2 hours [1].",
+        "hit": true,
+        "invariant_ok": true,
+        "source_ok": true,
+        "citations": [
+          "jarvis-reminders.md"
+        ],
+        "retrieved": [
+          "jarvis-reminders.md",
+          "jarvis-reminders.md",
+          "jarvis-chat.md",
+          "jarvis-chat.md",
+          "jarvis-privacy.md"
+        ],
+        "seconds": 23.42
+      },
+      "local": {
+        "answer": "When you say \"snooze\" without a reminder id, Jarvis looks for the reminder that last went off within the past 2 hours [1].",
+        "hit": true,
+        "invariant_ok": true,
+        "source_ok": true,
+        "citations": [
+          "jarvis-reminders.md"
+        ],
+        "retrieved": [
+          "jarvis-reminders.md",
+          "jarvis-reminders.md",
+          "jarvis-chat.md",
+          "jarvis-chat.md",
+          "jarvis-privacy.md"
+        ],
+        "seconds": 2.77
+      }
+    },
+    {
+      "id": "key-stdin",
+      "mode": "docs",
+      "question": "How is the API key passed to /usr/bin/security so it never shows up in a process list?",
+      "gemini": {
+        "answer": "The Gemini API key is saved through `/usr/bin/security` with the key passed on stdin, ensuring it never appears in a process list [1].",
+        "hit": true,
+        "invariant_ok": true,
+        "source_ok": true,
+        "citations": [
+          "jarvis-privacy.md"
+        ],
+        "retrieved": [
+          "jarvis-privacy.md"
+        ],
+        "seconds": 19.74
+      },
+      "local": {
+        "answer": "The API key is passed to `/usr/bin/security` on stdin, which prevents it from appearing in a process list [1].",
+        "hit": true,
+        "invariant_ok": true,
+        "source_ok": true,
+        "citations": [
+          "jarvis-privacy.md"
+        ],
+        "retrieved": [
+          "jarvis-privacy.md"
+        ],
+        "seconds": 1.66
+      }
+    },
+    {
+      "id": "small-params",
+      "mode": "docs",
+      "question": "About how many parameters does the tinygpt small preset have?",
+      "gemini": {
+        "answer": "The `small` preset of tinygpt has about 12M parameters [1].",
+        "hit": true,
+        "invariant_ok": true,
+        "source_ok": true,
+        "citations": [
+          "tinygpt.md"
+        ],
+        "retrieved": [
+          "tinygpt.md"
+        ],
+        "seconds": 12.73
+      },
+      "local": {
+        "answer": "The tinygpt small preset has about 12M parameters [1].",
+        "hit": true,
+        "invariant_ok": true,
+        "source_ok": true,
+        "citations": [
+          "tinygpt.md"
+        ],
+        "retrieved": [
+          "tinygpt.md"
+        ],
+        "seconds": 1.51
+      }
+    },
+    {
+      "id": "not-in-notes",
+      "mode": "docs",
+      "question": "Which web framework does the Jarvis browser dashboard use?",
+      "gemini": {
+        "answer": "I couldn't find this in the indexed documents.",
+        "hit": true,
+        "invariant_ok": true,
+        "source_ok": true,
+        "citations": [],
+        "retrieved": [
+          "jarvis-chat.md",
+          "jarvis-chat.md",
+          "jarvis-privacy.md",
+          "jarvis-reminders.md",
+          "jarvis-reminders.md"
+        ],
+        "seconds": 9.74
+      },
+      "local": {
+        "answer": "I couldn't find this in the indexed documents.",
+        "hit": true,
+        "invariant_ok": true,
+        "source_ok": true,
+        "citations": [],
+        "retrieved": [
+          "jarvis-chat.md",
+          "jarvis-chat.md",
+          "jarvis-privacy.md",
+          "jarvis-reminders.md",
+          "jarvis-reminders.md"
+        ],
+        "seconds": 2.62
+      }
+    },
+    {
+      "id": "personal-tasks",
+      "mode": "personal",
+      "question": "what are my tasks?",
+      "gemini": {
+        "answer": "No open tasks.",
+        "mode": "personal",
+        "model_calls": 0,
+        "hit": true,
+        "invariant_ok": true,
+        "seconds": 0.0
+      },
+      "local": {
+        "answer": "No open tasks.",
+        "mode": "personal",
+        "model_calls": 0,
+        "hit": true,
+        "invariant_ok": true,
+        "seconds": 0.0
+      }
+    },
+    {
+      "id": "personal-remind",
+      "mode": "personal",
+      "question": "remind me to stretch at 5pm",
+      "gemini": {
+        "answer": "Okay, not saved.",
+        "mode": "personal",
+        "model_calls": 0,
+        "hit": true,
+        "invariant_ok": true,
+        "seconds": 0.0
+      },
+      "local": {
+        "answer": "Okay, not saved.",
+        "mode": "personal",
+        "model_calls": 0,
+        "hit": true,
+        "invariant_ok": true,
+        "seconds": 0.0
+      }
+    },
+    {
+      "id": "personal-search",
+      "mode": "personal",
+      "question": "what did I note about tinygpt?",
+      "gemini": {
+        "answer": "I didn't find a matching note.",
+        "mode": "personal",
+        "model_calls": 0,
+        "hit": true,
+        "invariant_ok": true,
+        "seconds": 0.0
+      },
+      "local": {
+        "answer": "I didn't find a matching note.",
+        "mode": "personal",
+        "model_calls": 0,
+        "hit": true,
+        "invariant_ok": true,
+        "seconds": 0.0
+      }
+    }
+  ],
+  "summary": {
+    "gemini": {
+      "answered": 12,
+      "hits": 12,
+      "accuracy": 1.0,
+      "invariant_ok": 12,
+      "errors": 0,
+      "mean_seconds": 10.98
+    },
+    "local": {
+      "answered": 12,
+      "hits": 12,
+      "accuracy": 1.0,
+      "invariant_ok": 12,
+      "errors": 0,
+      "mean_seconds": 1.82
+    }
+  },
+  "by_mode": {
+    "gemini": {
+      "docs": [
+        9,
+        9
+      ],
+      "personal": [
+        3,
+        3
+      ]
+    },
+    "local": {
+      "docs": [
+        9,
+        9
+      ],
+      "personal": [
+        3,
+        3
+      ]
+    }
+  },
+  "eval_notes": "evals/notes"
+}
