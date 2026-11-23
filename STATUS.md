@@ -1,6 +1,6 @@
 # STATUS
 
-_Last updated: 2026-11-23 (session 9: private notes stay local, claim check, hybrid search, Roamies-style reliability, tinygpt on the GPU)_
+_Last updated: 2026-11-23 (session 9: private notes stay local, claim check, hybrid search, close-match routing, companion Phase 1, tinygpt on the GPU)_
 
 Jarvis is a personal assistant and second brain over your own files. Design:
 [docs/DESIGN.md](docs/DESIGN.md). Privacy: [PRIVACY.md](PRIVACY.md).
@@ -298,6 +298,26 @@ This was the first real-API run of the Gemini adapter (only mocks before). `.env
   Measured 0.41 s/step on the M4 GPU, so about 2.3 h (my 45-90 min estimate was too low).
   Val loss 8.39 -> 2.84 by step 500. Resume with the same command plus `--resume`.
 
+### Close-match routing
+- `rag/subjects.py` learns subject names (Title Case phrases) and codes from the notes; a
+  question with one of your codes, or a subject name plus a detail word (code, date, time,
+  room...), routes to docs ("close-match"). Only with JARVIS_DOCS_PROVIDER=auto|local. If the
+  notes don't answer, a labelled general answer is added.
+- Real run: "What is the code for Big Data Analytics?" -> "BCS714D [2]" (local, timetable).
+  "What is big data analytics?" stays general.
+
+### Companion Phase 1 (`jarvis companion`)
+- Hold Ctrl+Alt to talk from any app, tap Option+Command for a typed box, Esc stops speech.
+  Orb bottom-right: idle/listening/thinking/speaking/error, ripples with mic and speech
+  levels. Saves confirmed in a dialog. Run from Terminal (no py2app yet).
+- Deps (optional `[companion]` extra): pyobjc-framework-Cocoa, pyobjc-framework-Quartz (13.0).
+- Permissions for Terminal: **Input Monitoring** (first run; listen-only tap) and
+  **Microphone** (first talk). Input Monitoring is not granted yet on this Mac.
+- Tested: gestures, orb state, engine (fakes), speech rendering, CLI permission message (22
+  tests); a real window smoke run (orb through all states, typed box submit). Not yet tried
+  with the real key tap and microphone (needs your Input Monitoring OK).
+- 764 tests pass.
+
 ## Known limits
 
 - The offline fake provider has no general knowledge, and without a classifier only explicit
@@ -323,8 +343,8 @@ This was the first real-API run of the Gemini adapter (only mocks before). `.env
 3. You: run `jarvis watch` in a terminal tab; allow Script Editor notifications if none show.
 4. ~~Local model.~~ Done 2026-11-22 (Qwen3.5 4B), behind a Keychain API key.
    Next: the Gemini half of `evals/hard.jsonl` once the daily quota resets.
-5. Choose: a router stage that sends unmatched questions to docs when retrieval finds a close
-   passage (BDA code was d=0.64). Deferred on 2026-11-23.
+5. ~~Close-match routing.~~ Done 2026-11-23 (subject names and codes from the notes).
+5a. You: allow Input Monitoring for Terminal, reopen it, run `jarvis companion`, hold Ctrl+Alt.
 5b. tinygpt: sample from `out/tinystories-450m/ckpt.pt` when the run finishes; compare with
    the 22.5 MB run.
 6. You: mark notes you're happy to send to Gemini with `public: true` front matter.
