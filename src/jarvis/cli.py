@@ -179,7 +179,7 @@ def _docs_gate(settings: Settings, store, clock):
 
     local = get_provider("local") if settings.llm_provider != "fake" else get_provider("fake")
     return DocsGate(settings.docs_provider, store, NotePrivacy(settings.notes_dir), local, clock,
-                    max_distance=settings.max_distance)  # fmt: skip
+                    max_distance=settings.max_distance, ctx=settings.local_ctx)  # fmt: skip
 
 
 def print_reply(reply, trace: bool = False) -> None:
@@ -484,7 +484,7 @@ def cmd_local(args, settings: Settings) -> int:
             model=Path(gguf).expanduser() if gguf else settings.data_dir / DEFAULT_GGUF,
             url=os.environ.get("JARVIS_LOCAL_URL", "").strip() or DEFAULT_URL,
             data_dir=settings.data_dir, store=keychain.default_store(),
-            cpu_only=getattr(args, "cpu", False),
+            cpu_only=getattr(args, "cpu", False), ctx=settings.local_ctx,
         )  # fmt: skip
         if args.action == "start":
             print(server.start())

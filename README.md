@@ -127,12 +127,19 @@ jarvis watch               # macOS notification when a reminder is due; Ctrl-C t
 - `jarvis watch` sleeps until the next reminder is due (it checks at least once a minute).
   Each reminder pops up once, and a restarted watcher doesn't repeat it.
 - A reminder that came due while nothing was watching shows on the next check, with the time
-  it was due. Only one watcher can run at a time.
+  it was due. **Several** missed ones (the Mac was asleep) come back as one catch-up
+  notification ("5 missed reminders: ...; +2 more"), and the terminal lists each. Only one
+  watcher can run at a time.
 - Notifications come from macOS's `osascript`. If none appear, allow notifications for
   Script Editor in System Settings > Notifications.
 - The first `jarvis chat` or `jarvis voice` of the day starts with the `jarvis daily` summary.
   The day turns over at 4 am. It's local (no LLM); turn it off with
   `JARVIS_MORNING_SUMMARY=0`.
+- **4 am turnover:** before 4 am, "tomorrow" in a reminder means the calendar day that has
+  just started ("remind me tomorrow at 8" at 00:40 is 8:00 the same morning), and docs answers
+  are told the same.
+- **Errors** show as one plain line saying what happened and what to do (for Gemini, whether
+  the daily quota or the per-minute limit was hit). The full error goes to `data/errors.log`.
 
 - **Repeats:** "daily", "every other day", "every 3 days", "every weekday", "weekends",
   "weekly", "monthly", "every mon, wed and fri", "every 2 hours", "every 30 minutes"
@@ -266,6 +273,17 @@ may read the passages it found:
   answers, from exactly those passages, labelled `[docs] [Local model]`. It cites [n] like the
   agent does, and the citations are checked: one correction round, then made-up numbers are
   removed and flagged; an answer with no valid citation isn't stated as fact.
+- **Claim check:** every code, date, time and number in a docs answer must appear in the
+  passage it cites (the question and today's date count too). If not, Jarvis gets one
+  correction round, then says "I'm not sure: my answer mentioned BAI703, but the notes I cited
+  don't say that". A number the model *worked out* (a sum) isn't in any note, so it gets "not
+  sure" too.
+- **Search** is vector plus keyword (a two-word phrase from the question, like "major
+  project", finds the note whose title says it), at most two chunks per note, so a question
+  that needs two notes sees both.
+- **Context budget:** each request to the local model is fitted to half its window
+  (`JARVIS_LOCAL_CTX`, default 8192, the same `-c` that `jarvis local start` uses): the oldest
+  chat turns go first, then the lowest-ranked passages. `--trace` says what was dropped.
 - **Only when every passage is public** may Gemini answer, and its `search_docs` tool then
   returns public passages only (so do MCP clients' searches).
 - **"Not found" needs no model:** if no passage is close enough, Jarvis says so itself.

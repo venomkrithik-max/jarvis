@@ -56,6 +56,7 @@ from jarvis.prompts import (
     RAG_SYSTEM_PROMPT,
 )
 from jarvis.rag.answer import format_context
+from jarvis.rag.budget import DEFAULT_CTX, fit_request
 from jarvis.rag.citations import Citation, cited_numbers, format_markers, strip_markers
 from jarvis.rag.claims import unsupported_facts
 from jarvis.rag.hybrid import hybrid_retrieve
@@ -134,6 +135,7 @@ class LocalDocsAnswer:
     stop_reason: str = "answer"  # answer | not_found | unverified | unsure
     invalid_citations: list[int] = field(default_factory=list)
     calls: int = 0
+    budget_note: str = ""  # what was dropped to fit the window, if anything
 
 
 @dataclass
@@ -147,6 +149,7 @@ class DocsGate:
     clock: Clock
     k: int = 6
     max_distance: float | None = 0.8
+    ctx: int = DEFAULT_CTX  # the local model's window (JARVIS_LOCAL_CTX)
 
     def __post_init__(self) -> None:
         if self.mode not in ("local", "auto"):
@@ -173,22 +176,26 @@ class DocsGate:
                 error="no local model is configured (set JARVIS_LOCAL_MODEL)."
             ))  # fmt: skip
         try:
-            return answer_from_hits(question, hits, self.local_llm, self.clock, history)
+            return answer_from_hits(question, hits, self.local_llm, self.clock, history,
+                                    ctx=self.ctx)  # fmt: skip
         except ProviderError as exc:
             raise ProviderError(LOCAL_NEEDED.format(error=str(exc))) from exc
 
 
 def answer_from_hits(question: str, hits: list[Hit], llm: LLMProvider, clock: Clock,
-                     history: list[Message] | None = None) -> LocalDocsAnswer:  # fmt: skip
+                     history: list[Message] | None = None,
+                     ctx: int = DEFAULT_CTX) -> LocalDocsAnswer:  # fmt: skip
     """One cited answer from passages Jarvis already retrieved. No tools. One citation correction
     and one claim correction at most; then made-up markers are stripped, and an answer whose
     codes, dates or numbers aren't in its cited passages becomes "I'm not sure"."""
-    sources = [Citation.from_hit(n, h) for n, h in enumerate(hits, start=1)]
     if not hits:
         return LocalDocsAnswer(NOT_FOUND, stop_reason="not_found")
     system = f"{RAG_SYSTEM_PROMPT}\n\n{live_state(clock)}"
+    fitted = fit_request(system, question, history or [], hits, ctx)  # half the window, at most
+    hits = fitted.hits
+    sources = [Citation.from_hit(n, h) for n, h in enumerate(hits, start=1)]
     prompt = f"Sources:\n\n{format_context(hits)}\n\nQuestion: {question}"
-    messages = [*(history or []), Message("user", prompt)]
+    messages = [*fitted.history, Message("user", prompt)]
     calls = 0
     cite_nudged = claim_nudged = False
     extra = f"{question}\n{live_state(clock)}"
@@ -196,7 +203,9 @@ def answer_from_hits(question: str, hits: list[Hit], llm: LLMProvider, clock: Cl
         calls += 1
         text = llm.chat(system, messages, []).text.strip()
         if text.startswith(NOT_FOUND) or not text:
-            return LocalDocsAnswer(NOT_FOUND, [], sources, "not_found", calls=calls)
+            return LocalDocsAnswer(
+                NOT_FOUND, [], sources, "not_found", calls=calls, budget_note=fitted.note()
+            )
         markers = cited_numbers(text)
         invalid = sorted(n for n in markers if not 1 <= n <= len(hits))
         valid = [sources[n - 1] for n in sorted(markers) if n not in invalid]
@@ -217,12 +226,23 @@ def answer_from_hits(question: str, hits: list[Hit], llm: LLMProvider, clock: Cl
             note = "\n\n" + INVALID_CITATION_NOTE.format(markers=format_markers(invalid))
         missing = unsupported_facts(text, [hits[c.n - 1].text for c in valid], extra)
         if not missing:
-            return LocalDocsAnswer(text + note, valid, sources, "answer", invalid, calls)
+            return LocalDocsAnswer(
+                text + note, valid, sources, "answer", invalid, calls, fitted.note()
+            )
         facts = ", ".join(missing)
         if not claim_nudged and not note:
             claim_nudged = True
             messages += [Message("assistant", text),
                          Message("user", CLAIM_NUDGE.format(facts=facts))]  # fmt: skip
             continue
-        return LocalDocsAnswer(NOT_SURE.format(facts=facts), [], sources, "unsure", calls=calls)
-    return LocalDocsAnswer(COULDNT_VERIFY, [], sources, "unverified", calls=calls)
+        return LocalDocsAnswer(
+            NOT_SURE.format(facts=facts),
+            [],
+            sources,
+            "unsure",
+            calls=calls,
+            budget_note=fitted.note(),
+        )
+    return LocalDocsAnswer(
+        COULDNT_VERIFY, [], sources, "unverified", calls=calls, budget_note=fitted.note()
+    )

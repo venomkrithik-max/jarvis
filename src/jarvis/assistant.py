@@ -181,8 +181,10 @@ class Assistant:
         names = sorted({str(h.metadata.get("source", "?")) for h in private})
         why = (f"private passages from {', '.join(names)}" if names
                else "JARVIS_DOCS_PROVIDER=local")  # fmt: skip
-        detail = (f"answered by the local model from {len(hits)} passages Jarvis retrieved "
+        detail = (f"answered by the local model from {len(res.sources)} passages Jarvis retrieved "
                   f"({why}); {res.calls} model call(s), nothing sent to Gemini")  # fmt: skip
+        if res.budget_note:
+            detail += f"; {res.budget_note}"
         text = res.text if res.stop_reason == "not_found" else f"{LOCAL_LABEL} {res.text}"
         return Reply(Mode.DOCS, text, r, res.citations, res.sources, [], res.stop_reason,
                      private=True, detail=detail)  # fmt: skip

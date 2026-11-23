@@ -1,6 +1,6 @@
 # STATUS
 
-_Last updated: 2026-11-23 (session 9: private notes answered by the local model, schedule routing, reminder fixes)_
+_Last updated: 2026-11-23 (session 9: private notes stay local, claim check, hybrid search, Roamies-style reliability, tinygpt on the GPU)_
 
 Jarvis is a personal assistant and second brain over your own files. Design:
 [docs/DESIGN.md](docs/DESIGN.md). Privacy: [PRIVACY.md](PRIVACY.md).
@@ -270,6 +270,34 @@ This was the first real-API run of the Gemini adapter (only mocks before). `.env
 | Which resume project is my major project, and its course code? (two notes) | docs (classifier) | **Wrong**: `veritas-ai.md` not retrieved (not in top 8), so it invented "BAI703" with a real citation |
 | Second try: course code of my Veritas AI major project + its resume bullets | docs (classifier) | Correct across two notes: BAI786 [3] + the three bullets [2] |
 
+### Claim check and hybrid search (re-run 2026-11-23, same questions)
+- `rag/claims.py`: codes, dates, times and numbers in a cited answer must appear in the cited
+  passages (or the question / today's date); one correction round, then "I'm not sure".
+  Local docs path and the Gemini agent. Computed numbers (sums) get "not sure" by design.
+- `rag/hybrid.py`: vector + keyword search with rank fusion, at most 2 chunks per note.
+- Re-run: ML-II, Wednesday, tomorrow, OS ("not found") all correct with no false "not sure".
+  **The two-note question is now right:** "Veritas AI ... course code is BAI786" citing
+  `veritas-ai.md` and `placement-and-resume.md`. BDA code still routes to general (no "my";
+  close-match routing deferred as asked).
+
+### Roamies ideas, rewritten from scratch (no code copied)
+- **Reminder catch-up:** several reminders missed while the Mac slept -> one notification.
+- **4 am turnover:** `clock.user_day`; "tomorrow" before 4 am is the day that just started;
+  the docs model's live state says so; the morning summary uses the same helper.
+- **Plain-language errors:** `jarvis/errors.py`: one line on screen, the full error in
+  `data/errors.log` (0600, keys masked); Gemini daily quota vs per-minute limit told apart.
+- **Context budget:** `rag/budget.py`: local requests fit half of `JARVIS_LOCAL_CTX` (8192):
+  oldest history, then lowest-ranked passages, dropped first; the trace says so.
+- 737 tests pass.
+
+### tinygpt on the GPU (running)
+- `--device mps` opt-in (CPU stays the default, no "auto", unavailable GPU = error);
+  checkpoints hold CPU tensors; `prepare --tokenizer` reuses a tokenizer; uint16 ids.
+- Data: first 450 MiB of TinyStoriesV2-GPT4-train (range request), cut to 575,852 stories.
+- Run: small preset, batch 32, 20,000 steps, `out/tinystories-450m/`, checkpoint every 500.
+  Measured 0.41 s/step on the M4 GPU, so about 2.3 h (my 45-90 min estimate was too low).
+  Val loss 8.39 -> 2.84 by step 500. Resume with the same command plus `--resume`.
+
 ## Known limits
 
 - The offline fake provider has no general knowledge, and without a classifier only explicit
@@ -283,10 +311,8 @@ This was the first real-API run of the Gemini adapter (only mocks before). `.env
   look the same.
 - Gemini's free tier hits 429 quota errors on back-to-back eval runs.
 - MCP in Claude Desktop hasn't been tested (it needs your Desktop config).
-- The cite-check proves each [n] matches a retrieved passage, not that the passage supports the
-  claim: the local model attached a real citation to an invented course code (session 9).
-- Retrieval (MiniLM, k=5) can miss the second note of a two-note question when the wording
-  doesn't name it.
+- The claim check covers codes, dates and numbers, not names or prose: a wrong subject *name*
+  with a real citation would still pass.
 - "What is the code for Big Data Analytics?" (no "my") is routed to general by the classifier.
 
 ## Next session
@@ -298,8 +324,9 @@ This was the first real-API run of the Gemini adapter (only mocks before). `.env
 4. ~~Local model.~~ Done 2026-11-22 (Qwen3.5 4B), behind a Keychain API key.
    Next: the Gemini half of `evals/hard.jsonl` once the daily quota resets.
 5. Choose: a router stage that sends unmatched questions to docs when retrieval finds a close
-   passage (BDA code was d=0.64); a claim check (the quoted code/date must appear in the cited
-   passage); query rewriting or k=8 for two-note questions.
+   passage (BDA code was d=0.64). Deferred on 2026-11-23.
+5b. tinygpt: sample from `out/tinystories-450m/ckpt.pt` when the run finishes; compare with
+   the 22.5 MB run.
 6. You: mark notes you're happy to send to Gemini with `public: true` front matter.
 7. Optional: docs-mode eval items written against your real notes (replacing the stale
    `evals/golden.jsonl`), and notes-style test fixtures.
