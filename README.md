@@ -199,7 +199,8 @@ jarvis llm-check               # shows where the key came from, then a text repl
 ## Local model (llama.cpp)
 
 Jarvis can send general-mode answers to an open model running on your Mac through llama.cpp's
-`llama-server`, while docs mode stays on Gemini. Small models are unreliable at tool calling,
+`llama-server`. Docs questions over private notes can go to it too (see
+"Private notes stay local" below). Small models are unreliable at tool calling,
 so the local provider is text-only.
 
 ### Start and stop
@@ -241,6 +242,43 @@ JARVIS_LLM_PROVIDER=local jarvis llm-check   # text check against the local serv
   ::1) and ignores proxy settings, so local answers never leave the Mac.
 - `JARVIS_LLM_PROVIDER=local` also works for general and personal mode. Docs mode then stops
   with a clear "text-only" error.
+
+### Private notes stay local (`JARVIS_DOCS_PROVIDER=auto`)
+
+```bash
+# in .env:
+#   JARVIS_DOCS_PROVIDER=auto     # gemini (default, as before) | local | auto
+```
+
+With `auto`, Jarvis searches your notes on this Mac **before** any model call and decides who
+may read the passages it found:
+
+- **Notes are private by default.** A note is public only with front matter like this (checked
+  on disk at question time, so removing it takes effect without re-indexing; `private: true`
+  always wins; PDFs and saved pages opt in with `"public": true` in `manifest.json`):
+
+  ```markdown
+  ---
+  public: true
+  ---
+  ```
+- **Any private passage** (or one the sensitive-data filter flags) means the **local model**
+  answers, from exactly those passages, labelled `[docs] [Local model]`. It cites [n] like the
+  agent does, and the citations are checked: one correction round, then made-up numbers are
+  removed and flagged; an answer with no valid citation isn't stated as fact.
+- **Only when every passage is public** may Gemini answer, and its `search_docs` tool then
+  returns public passages only (so do MCP clients' searches).
+- **"Not found" needs no model:** if no passage is close enough, Jarvis says so itself.
+  Private-path answers never add a guessed general answer.
+- **No silent fallback:** if the local server isn't running, Jarvis says
+  `jarvis local start` and stops. It never sends private notes to Gemini instead.
+- Earlier answers built from private notes are never replayed to Gemini as chat history, and
+  the router's classifier uses the local model too (when `JARVIS_GENERAL_PROVIDER=local`).
+- `--trace` shows the decision, e.g. `Docs: answered by the local model from 5 passages Jarvis
+  retrieved (private passages from timetable.md); 1 model call(s), nothing sent to Gemini`.
+  `jarvis ask --debug` marks each retrieved passage public or private.
+- `JARVIS_DOCS_PROVIDER=local` answers every docs question locally. Docs answers on the local
+  path can't set reminders (use personal mode: "remind me ...").
 
 ### Compare models (`jarvis eval`)
 

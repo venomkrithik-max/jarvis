@@ -5,6 +5,13 @@
   stripped of [n] markers, so it can never look cited.
 - personal: local handler (personal.py); no LLM call.
 
+Private notes (JARVIS_DOCS_PROVIDER=local|auto, see rag/privacy.py): Jarvis retrieves the
+passages itself before any model call. Nothing under the cutoff -> "not found", no model call.
+Any private passage (or mode `local`) -> the local model answers from those passages, cited and
+cite-checked, with no general fallback and no silent switch to Gemini. Only all-public passages
+may go to the main provider's agent, whose search tool then returns public passages only.
+Turns answered from private passages are never replayed to the main provider.
+
 Fallback: when docs mode finds nothing, the reply says so and adds a labelled general answer
 (shown as `[docs -> general]`). An ungrounded docs answer is already labelled and is returned
 as is. A general answer is never presented as cited.
@@ -30,6 +37,7 @@ from jarvis.llm.base import LLMProvider, Message
 from jarvis.personal import PersonalAssistant
 from jarvis.prompts import GENERAL_LABEL, GENERAL_SYSTEM_PROMPT, LOCAL_LABEL, NOT_FOUND
 from jarvis.rag.citations import Citation, cited_numbers, strip_markers
+from jarvis.rag.privacy import DocsGate
 from jarvis.router import Classifier, Mode, Route, route
 from jarvis.sensitive import find_sensitive
 from jarvis.tools.base import ToolRegistry
@@ -56,6 +64,7 @@ class Turn:
     mode: Mode
     question: str
     answer: str
+    private: bool = False  # answered from private passages: never replayed to a cloud model
 
 
 @dataclass
@@ -68,6 +77,8 @@ class Reply:
     trace: list[ToolTrace] = field(default_factory=list)
     stop_reason: str = ""
     fallback: bool = False  # docs mode found nothing; a labelled general answer was added
+    private: bool = False  # answered by the local model from private passages
+    detail: str = ""  # how docs mode decided who answers (shown by --trace)
 
     @property
     def label(self) -> str:
@@ -89,6 +100,7 @@ class Assistant:
         classifier: Classifier | None = None,
         max_turns: int = 8,
         general_llm: LLMProvider | None = None,
+        docs_gate: DocsGate | None = None,
     ) -> None:
         self.llm = llm
         self.general_llm = general_llm or llm  # e.g. the local model for general answers
@@ -96,6 +108,7 @@ class Assistant:
         self.clock = clock
         self.confirm = confirm
         self.classifier = classifier
+        self.docs_gate = docs_gate
         self.agent = Agent(llm, docs_tools, clock, max_turns=max_turns, confirm=confirm)
         self.history: list[Turn] = []
 
@@ -110,7 +123,7 @@ class Assistant:
         answer = strip_markers(reply.text, set(cited_numbers(reply.text))).strip()
         if find_sensitive(question) or find_sensitive(answer):
             return
-        self.history.append(Turn(reply.mode, question, answer))
+        self.history.append(Turn(reply.mode, question, answer, reply.private))
         del self.history[:-MAX_TURNS_KEPT]
         while (
             len(self.history) > 1
@@ -118,8 +131,9 @@ class Assistant:
         ):
             self.history.pop(0)
 
-    def _history(self, mode: Mode) -> list[Message]:
-        turns = [t for t in self.history if mode is Mode.DOCS or t.mode is Mode.GENERAL]
+    def _history(self, mode: Mode, *, private_ok: bool = False) -> list[Message]:
+        turns = [t for t in self.history if (mode is Mode.DOCS or t.mode is Mode.GENERAL)
+                 and (private_ok or not t.private)]  # fmt: skip
         return [m for t in turns for m in (Message("user", t.question),
                                            Message("assistant", t.answer))]  # fmt: skip
 
@@ -141,11 +155,34 @@ class Assistant:
         if r.mode is Mode.GENERAL:
             return Reply(Mode.GENERAL, self.general_answer(question), r, stop_reason="general")
 
+        detail = ""
+        if (gate := self.docs_gate) is not None:
+            hits = gate.retrieve(question)  # on this Mac, before any model call
+            if not hits:
+                return Reply(Mode.DOCS, NOT_FOUND, r, stop_reason="not_found",
+                             detail="no passage close enough; no model was called")  # fmt: skip
+            private = gate.private_hits(hits)
+            if gate.mode == "local" or private:
+                return self._local_docs(question, hits, private, r)
+            detail = f"all {len(hits)} passages public; main provider, public-only search"
         res = self.agent.run(question, history=self._history(Mode.DOCS))
         reply = Reply(Mode.DOCS, res.text, r, res.citations, res.sources, res.trace,
                       res.stop_reason)  # fmt: skip
+        reply.detail = detail
         if res.stop_reason != "not_found":
             return reply  # cited, unverified (with sources), or ungrounded (already labelled)
         reply.text = f"{NOT_FOUND}\n\n{self.general_answer(question)}"
         reply.fallback = True
         return reply
+
+    def _local_docs(self, question: str, hits, private, r: Route) -> Reply:
+        gate = self.docs_gate
+        res = gate.answer_locally(question, hits, self._history(Mode.DOCS, private_ok=True))
+        names = sorted({str(h.metadata.get("source", "?")) for h in private})
+        why = (f"private passages from {', '.join(names)}" if names
+               else "JARVIS_DOCS_PROVIDER=local")  # fmt: skip
+        detail = (f"answered by the local model from {len(hits)} passages Jarvis retrieved "
+                  f"({why}); {res.calls} model call(s), nothing sent to Gemini")  # fmt: skip
+        text = res.text if res.stop_reason == "not_found" else f"{LOCAL_LABEL} {res.text}"
+        return Reply(Mode.DOCS, text, r, res.citations, res.sources, [], res.stop_reason,
+                     private=True, detail=detail)  # fmt: skip

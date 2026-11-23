@@ -278,11 +278,17 @@ def build_from_settings(settings) -> Server:
             "index is empty: put notes in %s and run `jarvis ingest`",
             settings.notes_dir.resolve(),
         )
+    allow = None
+    if settings.docs_provider != "gemini":  # MCP clients send results to their own cloud model
+        from jarvis.rag.privacy import NotePrivacy
+
+        allow = NotePrivacy(settings.notes_dir).is_public
     tools = create_tools(
         store,
         SystemClock(),
         reminders_path=settings.reminders_path,
         max_distance=settings.max_distance,
+        allow=allow,
     )
     return build_server(tools, confirm_mode=settings.mcp_confirm)
 

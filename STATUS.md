@@ -1,6 +1,6 @@
 # STATUS
 
-_Last updated: 2026-11-22 (session 8: local model running, docs/personal eval, TinyStories training)_
+_Last updated: 2026-11-23 (session 9: private notes answered by the local model, schedule routing, reminder fixes)_
 
 Jarvis is a personal assistant and second brain over your own files. Design:
 [docs/DESIGN.md](docs/DESIGN.md). Privacy: [PRIVACY.md](PRIVACY.md).
@@ -236,6 +236,40 @@ This was the first real-API run of the Gemini adapter (only mocks before). `.env
   a moral, but the plot drifts (a character meets someone with her own name, "Lily was rude"
   after "Lily was polite"). Expected for 12M parameters and 5M tokens.
 
+## Session 9 (2026-11-23): private notes stay local
+
+### Fixes
+- Reminders: "tonight at 10:30pm" used to be saved for 20:00 (the "tonight" default beat the
+  given time) and left "at 8 PM to" in the text; "for tomorrow's tests" moved the date to
+  tomorrow. Both fixed. Ctrl-D/Ctrl-C at a y/N prompt now means no instead of a traceback.
+- Router: questions about *my* tests, exams, timetable, classes, lectures, quizzes or vivas go
+  to docs by rule, so they don't depend on the Gemini classifier.
+
+### `JARVIS_DOCS_PROVIDER=auto` (set in `.env`)
+- `src/jarvis/rag/privacy.py`: notes are private unless front matter says `public: true`
+  (checked on disk at question time; `private: true` wins; manifest for PDFs/pages; flagged
+  sensitive text is private). Jarvis retrieves first; no passage under the cutoff -> "not
+  found" with no model call; any private passage -> local model answers from those passages,
+  cite-checked (one correction round, made-up [n] stripped, uncited -> "couldn't verify");
+  all public -> Gemini agent with a public-only search tool (MCP search too). No silent
+  fallback: local server down -> clear error. Private turns are never replayed to Gemini;
+  the classifier uses the local model. `jarvis ask` uses the same gate.
+- 20 tests in `tests/test_private_docs.py`, including a whole session proving the private
+  note's text never appears in any Gemini call (prompts, tool results, history). Mutation
+  check: disabling the gate fails 5 of them. 696 tests pass.
+
+### Real run (Qwen3.5 4B on Metal, all notes private, nothing sent to Gemini)
+
+| Question | Route | Result |
+|---|---|---|
+| When is my Machine Learning-II test? | docs (schedule rule) | Correct: Tue 24 Nov, 11:30-1:00 [1], 6 s |
+| What tests do I have on Wednesday? | docs (rule) | Correct: BAD703 9:30, BCS714D 2:30, none 11:30 [2], 8 s |
+| How many tests tomorrow, which subjects? | docs (rule) | Correct three subjects with codes; one slip ("scheduled for today"), 11 s |
+| What is the code for Big Data Analytics? | general (local classifier) | **Wrong route**: generic answer about languages; no "my", so no rule |
+| When is my Operating Systems test? | docs (rule) | Correct: "I couldn't find this", no guess, 4 s |
+| Which resume project is my major project, and its course code? (two notes) | docs (classifier) | **Wrong**: `veritas-ai.md` not retrieved (not in top 8), so it invented "BAI703" with a real citation |
+| Second try: course code of my Veritas AI major project + its resume bullets | docs (classifier) | Correct across two notes: BAI786 [3] + the three bullets [2] |
+
 ## Known limits
 
 - The offline fake provider has no general knowledge, and without a classifier only explicit
@@ -249,6 +283,11 @@ This was the first real-API run of the Gemini adapter (only mocks before). `.env
   look the same.
 - Gemini's free tier hits 429 quota errors on back-to-back eval runs.
 - MCP in Claude Desktop hasn't been tested (it needs your Desktop config).
+- The cite-check proves each [n] matches a retrieved passage, not that the passage supports the
+  claim: the local model attached a real citation to an invented course code (session 9).
+- Retrieval (MiniLM, k=5) can miss the second note of a two-note question when the wording
+  doesn't name it.
+- "What is the code for Big Data Analytics?" (no "my") is routed to general by the classifier.
 
 ## Next session
 
@@ -258,5 +297,9 @@ This was the first real-API run of the Gemini adapter (only mocks before). `.env
 3. You: run `jarvis watch` in a terminal tab; allow Script Editor notifications if none show.
 4. ~~Local model.~~ Done 2026-11-22 (Qwen3.5 4B), behind a Keychain API key.
    Next: the Gemini half of `evals/hard.jsonl` once the daily quota resets.
-5. Optional: docs-mode eval items written against your real notes (replacing the stale
+5. Choose: a router stage that sends unmatched questions to docs when retrieval finds a close
+   passage (BDA code was d=0.64); a claim check (the quoted code/date must appear in the cited
+   passage); query rewriting or k=8 for two-note questions.
+6. You: mark notes you're happy to send to Gemini with `public: true` front matter.
+7. Optional: docs-mode eval items written against your real notes (replacing the stale
    `evals/golden.jsonl`), and notes-style test fixtures.

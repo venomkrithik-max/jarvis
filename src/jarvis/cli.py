@@ -54,9 +54,12 @@ def cmd_ask(args, settings: Settings) -> int:
     from jarvis.llm import get_provider
     from jarvis.rag.answer import answer_question
 
+    store = _store(settings)
+    if (gate := _docs_gate(settings, store, SystemClock())) is not None:
+        return _ask_gated(args, gate, settings)
     ans = answer_question(
         args.question,
-        _store(settings),
+        store,
         get_provider(settings.llm_provider),
         k=args.k,
         max_distance=settings.max_distance,
@@ -70,6 +73,37 @@ def cmd_ask(args, settings: Settings) -> int:
         print("\nRetrieved:")
         for h in ans.hits:
             print(f"  d={h.distance:.3f}  {h.id}")
+    return 0
+
+
+def _ask_gated(args, gate, settings: Settings) -> int:
+    """`jarvis ask` with JARVIS_DOCS_PROVIDER=local|auto: private passages stay on this Mac."""
+    from jarvis.llm import get_provider
+    from jarvis.prompts import LOCAL_LABEL, NOT_FOUND
+    from jarvis.rag.privacy import answer_from_hits
+
+    gate.k = args.k
+    hits = gate.retrieve(args.question)
+    if not hits:
+        print(NOT_FOUND)
+        return 0
+    if gate.must_stay_local(hits):
+        res = gate.answer_locally(args.question, hits)
+        label = LOCAL_LABEL + " " if res.stop_reason != "not_found" else ""
+    else:
+        res = answer_from_hits(args.question, hits, get_provider(settings.llm_provider),
+                               gate.clock)  # fmt: skip
+        label = ""
+    print(label + res.text)
+    if res.citations:
+        print("\nSources:")
+        for c in res.citations:
+            print("  " + c.label())
+    if args.debug:
+        print("\nRetrieved:")
+        for h in hits:
+            public = "public" if gate.privacy.is_public(h) else "private"
+            print(f"  d={h.distance:.3f}  {public:7}  {h.id}")
     return 0
 
 
@@ -117,18 +151,35 @@ def build_assistant(settings: Settings, confirm):
 
     clock = SystemClock()
     llm = get_provider(settings.llm_provider)
+    store = _store(settings)
+    gate = _docs_gate(settings, store, clock)
     tools = create_tools(
-        _store(settings), clock, reminders_path=settings.reminders_path,
-        max_distance=settings.max_distance,
+        store, clock, reminders_path=settings.reminders_path,
+        max_distance=settings.max_distance, allow=gate.allow() if gate else None,
     )  # fmt: skip
     personal = PersonalAssistant(
         ReminderStore(settings.reminders_path, clock), settings.memory_path, clock
     )
-    classifier = llm_classifier(llm) if settings.llm_provider != "fake" else None
     general = settings.general_provider
     general_llm = get_provider(general) if general and general != settings.llm_provider else None
+    classifier = llm_classifier(llm) if settings.llm_provider != "fake" else None
+    if gate is not None and general == "local":  # keep even the question text on this Mac
+        classifier = llm_classifier(general_llm or llm)
     return Assistant(llm, tools, personal, clock, confirm=confirm, general_llm=general_llm,
-                     classifier=classifier, max_turns=settings.max_turns)  # fmt: skip
+                     classifier=classifier, max_turns=settings.max_turns,
+                     docs_gate=gate)  # fmt: skip
+
+
+def _docs_gate(settings: Settings, store, clock):
+    """JARVIS_DOCS_PROVIDER=local|auto: retrieval and the private/public check (rag/privacy.py)."""
+    if settings.docs_provider == "gemini":
+        return None
+    from jarvis.llm import get_provider
+    from jarvis.rag.privacy import DocsGate, NotePrivacy
+
+    local = get_provider("local") if settings.llm_provider != "fake" else get_provider("fake")
+    return DocsGate(settings.docs_provider, store, NotePrivacy(settings.notes_dir), local, clock,
+                    max_distance=settings.max_distance)  # fmt: skip
 
 
 def print_reply(reply, trace: bool = False) -> None:
@@ -143,6 +194,8 @@ def print_reply(reply, trace: bool = False) -> None:
     if trace:
         print(f"\nRoute: {reply.route.mode} via {reply.route.stage} ({reply.route.reason}); "
               f"stop={reply.stop_reason}")  # fmt: skip
+        if getattr(reply, "detail", ""):
+            print(f"Docs: {reply.detail}")
         for t in reply.trace:
             print(f"  -> {t.name}({json.dumps(t.arguments)})  [{t.decision}] {t.outcome}")
 

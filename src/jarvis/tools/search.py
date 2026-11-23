@@ -2,12 +2,17 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from jarvis.llm.base import ToolSpec
-from jarvis.rag.store import VectorStore
+from jarvis.rag.store import Hit, VectorStore
 from jarvis.tools.base import Effect, Tool, ToolContext
 
 
-def make_search_tool(store: VectorStore, max_distance: float | None) -> Tool:
+def make_search_tool(store: VectorStore, max_distance: float | None,
+                     allow: Callable[[Hit], bool] | None = None) -> Tool:  # fmt: skip
+    """`allow`, when given, drops passages it rejects before the model sees them (with
+    JARVIS_DOCS_PROVIDER=auto: private notes never reach a cloud model through this tool)."""
     spec = ToolSpec(
         name="search_docs",
         description="Search the user's own notes and documents (Markdown, text, saved web "
@@ -40,6 +45,10 @@ def make_search_tool(store: VectorStore, max_distance: float | None) -> Tool:
         hits = store.query(args["query"], k=args["k"])
         if max_distance is not None:
             hits = [h for h in hits if h.distance <= max_distance]
+        withheld = 0
+        if allow is not None:
+            kept = [h for h in hits if allow(h)]
+            withheld, hits = len(hits) - len(kept), kept
         results = [
             {
                 "n": ctx.ledger.cite(h),
@@ -51,6 +60,13 @@ def make_search_tool(store: VectorStore, max_distance: float | None) -> Tool:
             for h in hits
         ]
         if not results:
+            if withheld:
+                return {
+                    "results": [],
+                    "found": False,
+                    "message": "The matching passages are in private notes, which only the "
+                    "local model may read. Reply exactly with the not-found sentence.",
+                }
             return {
                 "results": [],
                 "found": False,

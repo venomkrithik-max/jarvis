@@ -4,7 +4,7 @@ Jarvis is a personal tool that runs on your Mac. It has no server, no account, n
 no telemetry (Chroma's own telemetry is switched off in code). This page lists everything that
 can leave the machine, and everything Jarvis keeps on disk.
 
-_Last checked against the code: 2026-11-22 (local model chosen; docs eval on public notes). Update this file whenever a change adds or
+_Last checked against the code: 2026-11-23 (JARVIS_DOCS_PROVIDER=auto: private notes answered locally). Update this file whenever a change adds or
 removes an outbound path._
 
 ## What leaves your Mac
@@ -12,6 +12,15 @@ removes an outbound path._
 ### 1. Google Gemini (only when `JARVIS_LLM_PROVIDER=gemini`)
 
 The one routine outbound channel. With the default `fake` provider, nothing is sent anywhere.
+
+**With `JARVIS_DOCS_PROVIDER=auto` (or `local`), passages from private notes never go to
+Gemini.** Notes are private unless their front matter says `public: true` (or `manifest.json`
+does, for PDFs and saved pages); passages the sensitive-data filter flags count as private too.
+Jarvis retrieves passages on this Mac first: any private passage means the local model answers;
+Gemini answers only when every passage is public, and its search tool can only return public
+passages. If the local model isn't running, Jarvis stops; it never falls back to Gemini. The
+table below describes the default `JARVIS_DOCS_PROVIDER=gemini`, and the public-only case of
+`auto`.
 
 | What you're doing | What is sent to Google |
 |---|---|
@@ -40,8 +49,10 @@ The one routine outbound channel. With the default `fake` provider, nothing is s
   can't use the model.
 - It gets the same text a general Gemini call would: the question, today's date and earlier
   general turns from the session. Never notes or memory.
-- Docs questions still go to the main provider (Gemini). The local provider is text-only and
-  refuses tools.
+- With `JARVIS_DOCS_PROVIDER=auto|local` it also answers docs questions over private notes:
+  it gets the question, today's date, the passages Jarvis retrieved (text, title, file path)
+  and earlier docs turns from the session. With `gemini` (the default), docs questions go to
+  the main provider. The local provider is text-only and refuses tools.
 - `jarvis eval` sends its fixed question set to every provider you name, and only that:
   `evals/general.jsonl`, or `evals/notes.jsonl` with passages from the **public** eval notes
   in `evals/notes/`. It refuses to use your notes folder or anything under `data/` for this,
@@ -66,7 +77,8 @@ goes with them.
 
 `jarvis-mcp` talks to a local client (such as Claude Desktop) over stdio. The tool results it
 returns (passages from your notes, with citations) go to that client, and from there to the
-client's own model provider under that provider's terms. Personal tools (memory, tasks,
+client's own model provider under that provider's terms. With `JARVIS_DOCS_PROVIDER=auto` or
+`local`, its search returns public passages only. Personal tools (memory, tasks,
 notes) are not exposed over MCP.
 
 ### Things that never leave
@@ -75,7 +87,8 @@ notes) are not exposed over MCP.
 - Audio from the microphone (kept in memory for one turn, never written to disk)
 - Reminder notifications and the morning summary: shown locally by macOS, no LLM involved
 - Your notes folder, except the passages retrieved for a question sent to Gemini (or to an
-  MCP client)
+  MCP client). With `JARVIS_DOCS_PROVIDER=auto|local`, only passages from notes marked
+  `public: true` can ever be sent
 - The search index (`data/chroma/`)
 - The API key, except in the request header to Google
 

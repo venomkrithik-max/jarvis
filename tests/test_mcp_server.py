@@ -292,6 +292,7 @@ async def test_jarvis_mcp_console_script_over_stdio(raw_dir, tmp_path):
             "JARVIS_DATA_DIR": str(data),
             "JARVIS_EMBEDDER": "hash",
             "JARVIS_MAX_DISTANCE": "2",
+            "JARVIS_DOCS_PROVIDER": "gemini",  # not the developer's real .env setting
             "PATH": "/usr/bin:/bin",
         },
         cwd=str(tmp_path),

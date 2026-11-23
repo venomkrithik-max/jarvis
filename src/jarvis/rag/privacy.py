@@ -1,0 +1,209 @@
+"""Which passages may leave the Mac, and the local-only docs path for the ones that may not.
+
+JARVIS_DOCS_PROVIDER picks who answers docs questions:
+
+- `gemini` (default): the main provider's cited agent, as before.
+- `local`: every docs answer comes from the local model; nothing from the notes folder goes out.
+- `auto` (recommended): Jarvis retrieves the passages itself, on this Mac, *before* any model
+  call. If any of them is private, the local model answers; only when every passage is public
+  may the main provider (Gemini) answer, and even then its search tool returns public passages
+  only.
+
+**Notes are private by default.** A note is public only when its front matter says so, read
+from the file on disk at question time (so removing the flag takes effect without re-indexing):
+
+    ---
+    public: true
+    ---
+
+`private: true` always wins. PDFs and saved web pages can opt in through `manifest.json`
+(`"public": true`). A passage the sensitive-data filter flags (ID numbers, card numbers,
+passwords...) is treated as private even in a public note. Anything that can't be checked
+(missing file, a path outside the notes folder, unreadable front matter) is private.
+
+Other rules:
+
+- "Not found" is decided by retrieval, before any model call: no passage under the distance
+  cutoff means Jarvis says so itself, with no model involved.
+- **No silent fallback.** If the local model is needed and isn't running, Jarvis says so and
+  stops. Private passages are never sent to Gemini instead.
+- The local answer is cite-checked like the agent's: [n] must match a retrieved passage; one
+  correction round, then made-up markers are stripped and flagged, and an answer with no valid
+  citation is not stated as fact.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from jarvis.agent.loop import live_state
+from jarvis.clock import Clock
+from jarvis.ingest.manifest import load_manifest
+from jarvis.llm.base import LLMProvider, Message, ProviderError
+from jarvis.prompts import (
+    CITATION_NUDGE,
+    COULDNT_VERIFY,
+    INVALID_CITATION_NOTE,
+    INVALID_CITATION_NUDGE,
+    NOT_FOUND,
+    RAG_SYSTEM_PROMPT,
+)
+from jarvis.rag.answer import format_context
+from jarvis.rag.citations import Citation, cited_numbers, format_markers, strip_markers
+from jarvis.rag.store import Hit, VectorStore
+from jarvis.sensitive import find_sensitive
+
+__all__ = [
+    "DOCS_PROVIDERS", "LOCAL_NEEDED", "DocsGate", "LocalDocsAnswer", "NotePrivacy",
+    "split_front_matter",
+]  # fmt: skip
+
+DOCS_PROVIDERS = ("gemini", "local", "auto")
+TEXT_SUFFIXES = {".md", ".txt"}
+_TRUE = {"true", "yes", "1", "on"}
+_FRONT = re.compile(r"\A﻿?---[ \t]*\r?\n(.*?)\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|\Z)", re.S)
+_LINE = re.compile(r"^([A-Za-z][\w-]*)\s*:\s*(.*?)\s*$")
+
+LOCAL_NEEDED = (
+    "This answer needs passages from private notes, so only the local model may answer it, and "
+    "it isn't available: {error} Jarvis won't send private notes to Gemini instead."
+)
+
+
+def split_front_matter(text: str) -> tuple[dict[str, str], str]:
+    """({key: value}, body) for a leading `---` block of `key: value` lines; else ({}, text)."""
+    m = _FRONT.match(text)
+    if not m:
+        return {}, text
+    meta = {}
+    for line in m.group(1).splitlines():
+        if lm := _LINE.match(line):
+            meta[lm.group(1).lower()] = lm.group(2).strip().strip("'\"")
+    return meta, text[m.end() :]
+
+
+def _flag(meta: dict, key: str) -> bool:
+    return str(meta.get(key, "")).strip().lower() in _TRUE
+
+
+class NotePrivacy:
+    """Decides, per passage and at question time, whether it may go to a cloud model."""
+
+    def __init__(self, notes_dir: Path) -> None:
+        self.root = Path(notes_dir).resolve()
+
+    def note_is_public(self, source: str) -> bool:
+        if not source:
+            return False
+        path = (self.root / source).resolve()
+        if not path.is_relative_to(self.root) or not path.is_file():
+            return False
+        if path.suffix.lower() in TEXT_SUFFIXES:
+            try:
+                head = path.read_text(encoding="utf-8", errors="replace")[:8192]
+            except OSError:
+                return False
+            meta, _ = split_front_matter(head)
+        else:
+            try:
+                meta = load_manifest(self.root).get(source, {})
+            except (OSError, ValueError):
+                return False
+        return _flag(meta, "public") and not _flag(meta, "private")
+
+    def is_public(self, hit: Hit) -> bool:
+        if find_sensitive(hit.text):
+            return False
+        return self.note_is_public(str(hit.metadata.get("source", "")))
+
+
+@dataclass
+class LocalDocsAnswer:
+    text: str
+    citations: list[Citation] = field(default_factory=list)
+    sources: list[Citation] = field(default_factory=list)  # every passage shown to the model
+    stop_reason: str = "answer"  # answer | not_found | unverified
+    invalid_citations: list[int] = field(default_factory=list)
+    calls: int = 0
+
+
+@dataclass
+class DocsGate:
+    """Retrieval and the private/public decision, done by Jarvis before any model sees text."""
+
+    mode: str  # local | auto
+    store: VectorStore
+    privacy: NotePrivacy
+    local_llm: LLMProvider | None
+    clock: Clock
+    k: int = 5
+    max_distance: float | None = 0.8
+
+    def __post_init__(self) -> None:
+        if self.mode not in ("local", "auto"):
+            raise ValueError(f"DocsGate mode must be local or auto, got {self.mode!r}")
+
+    def retrieve(self, question: str) -> list[Hit]:
+        hits = self.store.query(question, k=self.k)
+        if self.max_distance is not None:
+            hits = [h for h in hits if h.distance <= self.max_distance]
+        return hits
+
+    def private_hits(self, hits: list[Hit]) -> list[Hit]:
+        return [h for h in hits if not self.privacy.is_public(h)]
+
+    def must_stay_local(self, hits: list[Hit]) -> bool:
+        return self.mode == "local" or bool(self.private_hits(hits))
+
+    def allow(self) -> Callable[[Hit], bool]:
+        """Filter for any search tool a cloud model can call: public passages only."""
+        return self.privacy.is_public
+
+    def answer_locally(self, question: str, hits: list[Hit],
+                       history: list[Message] | None = None) -> LocalDocsAnswer:  # fmt: skip
+        if self.local_llm is None:
+            raise ProviderError(LOCAL_NEEDED.format(
+                error="no local model is configured (set JARVIS_LOCAL_MODEL)."
+            ))  # fmt: skip
+        try:
+            return answer_from_hits(question, hits, self.local_llm, self.clock, history)
+        except ProviderError as exc:
+            raise ProviderError(LOCAL_NEEDED.format(error=str(exc))) from exc
+
+
+def answer_from_hits(question: str, hits: list[Hit], llm: LLMProvider, clock: Clock,
+                     history: list[Message] | None = None) -> LocalDocsAnswer:  # fmt: skip
+    """One cited answer from passages Jarvis already retrieved. No tools; one correction round."""
+    sources = [Citation.from_hit(n, h) for n, h in enumerate(hits, start=1)]
+    if not hits:
+        return LocalDocsAnswer(NOT_FOUND, stop_reason="not_found")
+    system = f"{RAG_SYSTEM_PROMPT}\n\n{live_state(clock)}"
+    prompt = f"Sources:\n\n{format_context(hits)}\n\nQuestion: {question}"
+    messages = [*(history or []), Message("user", prompt)]
+    calls = 0
+    for attempt in range(2):
+        calls += 1
+        text = llm.chat(system, messages, []).text.strip()
+        if text.startswith(NOT_FOUND) or not text:
+            return LocalDocsAnswer(NOT_FOUND, [], sources, "not_found", calls=calls)
+        markers = cited_numbers(text)
+        invalid = sorted(n for n in markers if not 1 <= n <= len(hits))
+        valid = [sources[n - 1] for n in sorted(markers) if n not in invalid]
+        if valid and not invalid:
+            return LocalDocsAnswer(text, valid, sources, "answer", calls=calls)
+        if attempt == 0:
+            nudge = (
+                INVALID_CITATION_NUDGE.format(markers=format_markers(invalid))
+                if valid
+                else CITATION_NUDGE
+            ).replace("tool results", "the sources")
+            messages += [Message("assistant", text), Message("user", nudge)]
+            continue
+        if valid:
+            note = INVALID_CITATION_NOTE.format(markers=format_markers(invalid))
+            return LocalDocsAnswer(f"{strip_markers(text, set(invalid))}\n\n{note}", valid,
+                                   sources, "answer", invalid, calls)  # fmt: skip
+    return LocalDocsAnswer(COULDNT_VERIFY, [], sources, "unverified", calls=calls)

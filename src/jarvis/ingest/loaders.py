@@ -70,9 +70,14 @@ def load_pdf(path: Path) -> list[Document]:
 
 
 def load_text(path: Path) -> list[Document]:
-    text = normalize_text(path.read_text(encoding="utf-8", errors="replace"))
+    from jarvis.rag.privacy import split_front_matter
+
+    # Front matter (`public: true`, `title: ...`) is settings, not note text: don't index it.
+    front, body = split_front_matter(path.read_text(encoding="utf-8", errors="replace"))
+    text = normalize_text(body)
     first_line = text.splitlines()[0].lstrip("# ").strip() if text else ""
-    return [Document(text=text, metadata={"title": first_line})] if text else []
+    title = front.get("title") or first_line
+    return [Document(text=text, metadata={"title": title})] if text else []
 
 
 def load_file(path: Path) -> list[Document]:

@@ -63,6 +63,7 @@ class Settings:
     voice_vocab: str = "Jarvis."
     morning_summary: bool = True
     general_provider: str = ""  # "" = same as llm_provider; e.g. "local" for general answers
+    docs_provider: str = "gemini"  # gemini (main provider) | local | auto (see rag/privacy.py)
     ignored_secrets: tuple[str, ...] = ()
 
     @property
@@ -109,5 +110,6 @@ class Settings:
             morning_summary=env("JARVIS_MORNING_SUMMARY", "1").strip().lower()
             not in ("0", "false", "no", "off"),
             general_provider=_choice("JARVIS_GENERAL_PROVIDER", ("", *PROVIDERS), ""),
+            docs_provider=_choice("JARVIS_DOCS_PROVIDER", ("gemini", "local", "auto"), "gemini"),
             ignored_secrets=ignored,
         )
