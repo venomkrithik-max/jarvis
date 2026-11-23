@@ -67,7 +67,7 @@ Every reply starts with its mode:
 | Mode | When | What happens |
 |---|---|---|
 | `[personal]` | Action phrasing: "remind me to ...", "add a task ...", "note that ...", "what are my tasks", "what did I note about ..." | Handled on this machine, never sent to the LLM. Saves ask y/N first. |
-| `[docs]` | You refer to your files: "in my notes", "what do my notes say", "what did I write about", "search my documents for", or `/docs ...`. With Gemini, an LLM classifier also picks docs for other questions about your own material. | Cited answer from your notes folder. |
+| `[docs]` | You refer to your files: "in my notes", "what do my notes say", "what did I write about", "search my documents for", or `/docs ...`. Questions about your own tests, exams, timetable or classes ("when is my ML-II test?", "what tests do I have on Wednesday?") go here too. With Gemini, an LLM classifier also picks docs for other questions about your own material. | Cited answer from your notes folder. |
 | `[general]` | Everything else ("remember how recursion works" counts as general) | Gemini answer labelled `[General answer, not from your documents]`, never cited. |
 
 - **Nothing in your notes?** The reply says so and adds a labelled general answer, shown as

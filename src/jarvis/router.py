@@ -5,7 +5,8 @@ Stage 1 is pure rules (free, deterministic, unit-tested):
     tasks"); a bare keyword like "remember" or "task" is not enough;
   - small talk goes to general;
   - docs needs a reference to the user's own notes or files ("in my notes", "what did I write
-    about", "search my documents for").
+    about", "search my documents for"), or to their own tests, exams, timetable or classes
+    ("when is my ML-II test?", "what tests do I have on Wednesday?");
 Then, within a chat session, a short follow-up ("why?", "what about the late fee?", "explain
 that") keeps the previous turn's mode. Stage 2, for anything left, is an optional classifier
 (e.g. the LLM) that may pick docs or general only. If it's missing or fails, the default is
@@ -78,6 +79,17 @@ _DOCS = re.compile(
     re.I,
 )
 
+# The user's own academic schedule lives in their notes (timetables, exam dates, subject codes),
+# not in general knowledge: "when is my ML-II test?", "what tests do I have on Wednesday?".
+_SCHOOL = (r"(?:tests?|exams?|examinations?|time\s*tables?|class(?:es)?|lectures?|quiz(?:zes)?"
+           r"|vivas?)")  # fmt: skip
+_MY_SCHEDULE = re.compile(
+    rf"\bmy\s+(?:[\w-]+\s+){{0,4}}?{_SCHOOL}\b"
+    rf"|\b{_SCHOOL}\s+(?:do|did|will)\s+i\s+have\b"
+    rf"|\b(?:do|will)\s+i\s+have\s+(?:a|an|any)\s+(?:[\w-]+\s+){{0,3}}?{_SCHOOL}\b",
+    re.I,
+)
+
 
 _FOLLOW_LEAD = re.compile(
     r"^\s*(?:and|but|also|so|then|what\s+about|how\s+about|why|how\s+come|how\s+so|really"
@@ -112,6 +124,8 @@ def route(question: str, *, classifier: Classifier | None = None, force: Mode | 
         return Route(Mode.GENERAL, "small talk", "rule")
     if m := _DOCS.search(question):
         return Route(Mode.DOCS, f"refers to your files ({m.group(0)!r})", "rule")
+    if m := _MY_SCHEDULE.search(question):
+        return Route(Mode.DOCS, f"your own schedule ({m.group(0)!r})", "rule")
     if previous in (Mode.DOCS, Mode.GENERAL) and is_follow_up(question):
         return Route(previous, f"follow-up to the previous {previous} answer", "follow-up")
     if classifier is not None:

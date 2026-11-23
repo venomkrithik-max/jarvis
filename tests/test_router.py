@@ -32,6 +32,15 @@ CASES = [
     ("find the part in my documents about checkpointing", Mode.DOCS),
     ("do I have any notes on CUDA streams?", Mode.DOCS),
     ("Is there anything in my files about the hostel fee?", Mode.DOCS),
+    # docs: the user's own tests, exams, timetable or classes (these live in their notes)
+    ("When is my Machine Learning-II test?", Mode.DOCS),
+    ("What tests do I have on Wednesday?", Mode.DOCS),
+    ("How many tests do I have tomorrow, and which subjects?", Mode.DOCS),
+    ("When is my Operating Systems test?", Mode.DOCS),
+    ("show me my exam timetable", Mode.DOCS),
+    ("Do I have any class on Friday?", Mode.DOCS),
+    ("what time is my first lecture tomorrow?", Mode.DOCS),
+    ("remind me about my DBMS exam on friday", Mode.PERSONAL),  # an action still wins
     # tricky
     ("remember how recursion works", Mode.GENERAL),
     ("Can you help me remember how recursion works?", Mode.GENERAL),
@@ -40,6 +49,10 @@ CASES = [
     ("remind me what the late fee is", Mode.GENERAL),  # a question, not a reminder
     ("my notes app keeps crashing, how do I fix it?", Mode.GENERAL),
     ("how do I organise my notes folder?", Mode.GENERAL),
+    ("what is a unit test?", Mode.GENERAL),  # tests in general, not mine
+    ("how should I revise for exams?", Mode.GENERAL),
+    ("my classmate asked me about recursion", Mode.GENERAL),  # not "my class"
+    ("what is a class in Python?", Mode.GENERAL),
     # general (no classifier given)
     ("When is the exam fee due?", Mode.GENERAL),
     ("how do SSDs store data?", Mode.GENERAL),

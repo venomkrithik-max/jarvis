@@ -15,7 +15,7 @@ The one routine outbound channel. With the default `fake` provider, nothing is s
 
 | What you're doing | What is sent to Google |
 |---|---|
-| Questions about your notes (docs mode, `jarvis ask`) | Your question; a system prompt with today's date and time (IST); the passages from your notes folder retrieved for the question (text, title, file path, URL, page); tool calls and their results ("reminder saved"); in `jarvis chat`/`voice`, the last few docs and general questions and answers from the same session |
+| Questions about your notes (docs mode, `jarvis ask`; this includes questions about your own tests, exams, timetable or classes) | Your question; a system prompt with today's date and time (IST); the passages from your notes folder retrieved for the question (text, title, file path, URL, page); tool calls and their results ("reminder saved"); in `jarvis chat`/`voice`, the last few docs and general questions and answers from the same session |
 | General questions (`--mode general`, `/general`, or the fallback after a docs miss) | The question, today's date and, in `jarvis chat`/`voice`, the last few *general* questions and answers from the same session. No notes, no memory |
 | The router, for a question its rules can't place | The question text only |
 | Personal mode (reminders, notes, tasks, `jarvis daily`) | **Nothing.** Personal mode never calls the LLM |
