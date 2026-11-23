@@ -13,11 +13,13 @@ from jarvis.llm.base import LLMProvider, Message
 from jarvis.prompts import (
     AGENT_SYSTEM_PROMPT,
     CITATION_NUDGE,
+    CLAIM_NUDGE,
     COULDNT_VERIFY,
     INVALID_CITATION_NOTE,
     INVALID_CITATION_NUDGE,
     NOT_FOUND,
     NOT_FROM_DOCS_LABEL,
+    NOT_SURE,
     SEARCH_NUDGE,
     STEP_LIMIT,
 )
@@ -28,6 +30,7 @@ from jarvis.rag.citations import (
     format_markers,
     strip_markers,
 )
+from jarvis.rag.claims import unsupported_facts
 from jarvis.tools.base import ToolContext, ToolRegistry
 
 log = logging.getLogger(__name__)
@@ -57,7 +60,7 @@ class AgentResult:
     sources: list[Citation]  # everything retrieved during the run
     trace: list[ToolTrace] = field(default_factory=list)
     turns: int = 0
-    stop_reason: str = "answer"  # answer | not_found | unverified | ungrounded | max_turns
+    stop_reason: str = "answer"  # answer | not_found | unverified | unsure | ungrounded | max_turns
     invalid_citations: list[int] = field(default_factory=list)  # [n] markers stripped from text
 
 
@@ -94,6 +97,7 @@ class Agent:
         trace: list[ToolTrace] = []
         nudged = False  # citation nudge used
         search_nudged = False  # "use the documents" nudge used
+        claim_nudged = False  # "that code/date/number isn't in your sources" nudge used
 
         for turn in range(1, self.max_turns + 1):
             # Rebuilt before *every* call so the date is never stale.
@@ -135,7 +139,18 @@ class Agent:
                 return AgentResult(text, [], [], trace, turn, "answer")  # small talk / actions
 
             if valid and not invalid:
-                return AgentResult(text, valid, ledger.all(), trace, turn, "answer")
+                cited = [ledger.text(c.n) for c in valid]
+                extra = f"{question}\n{live_state(self.clock)}"
+                if not (missing := unsupported_facts(text, cited, extra)):
+                    return AgentResult(text, valid, ledger.all(), trace, turn, "answer")
+                facts = ", ".join(missing)
+                if not claim_nudged:
+                    claim_nudged = True
+                    messages += [Message("assistant", text, raw=resp.raw),
+                                 Message("user", CLAIM_NUDGE.format(facts=facts))]  # fmt: skip
+                    continue
+                return AgentResult(NOT_SURE.format(facts=facts), [], ledger.all(), trace, turn,
+                                   "unsure")  # fmt: skip
             if not nudged:
                 nudged = True
                 nudge = (

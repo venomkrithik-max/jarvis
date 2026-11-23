@@ -27,6 +27,8 @@ Other rules:
   cutoff means Jarvis says so itself, with no model involved.
 - **No silent fallback.** If the local model is needed and isn't running, Jarvis says so and
   stops. Private passages are never sent to Gemini instead.
+- Codes, dates, times and numbers in the answer must appear in the cited passages
+  (rag/claims.py); one correction round, then "I'm not sure" instead of the answer.
 - The local answer is cite-checked like the agent's: [n] must match a retrieved passage; one
   correction round, then made-up markers are stripped and flagged, and an answer with no valid
   citation is not stated as fact.
@@ -45,14 +47,18 @@ from jarvis.ingest.manifest import load_manifest
 from jarvis.llm.base import LLMProvider, Message, ProviderError
 from jarvis.prompts import (
     CITATION_NUDGE,
+    CLAIM_NUDGE,
     COULDNT_VERIFY,
     INVALID_CITATION_NOTE,
     INVALID_CITATION_NUDGE,
     NOT_FOUND,
+    NOT_SURE,
     RAG_SYSTEM_PROMPT,
 )
 from jarvis.rag.answer import format_context
 from jarvis.rag.citations import Citation, cited_numbers, format_markers, strip_markers
+from jarvis.rag.claims import unsupported_facts
+from jarvis.rag.hybrid import hybrid_retrieve
 from jarvis.rag.store import Hit, VectorStore
 from jarvis.sensitive import find_sensitive
 
@@ -125,7 +131,7 @@ class LocalDocsAnswer:
     text: str
     citations: list[Citation] = field(default_factory=list)
     sources: list[Citation] = field(default_factory=list)  # every passage shown to the model
-    stop_reason: str = "answer"  # answer | not_found | unverified
+    stop_reason: str = "answer"  # answer | not_found | unverified | unsure
     invalid_citations: list[int] = field(default_factory=list)
     calls: int = 0
 
@@ -139,7 +145,7 @@ class DocsGate:
     privacy: NotePrivacy
     local_llm: LLMProvider | None
     clock: Clock
-    k: int = 5
+    k: int = 6
     max_distance: float | None = 0.8
 
     def __post_init__(self) -> None:
@@ -147,10 +153,8 @@ class DocsGate:
             raise ValueError(f"DocsGate mode must be local or auto, got {self.mode!r}")
 
     def retrieve(self, question: str) -> list[Hit]:
-        hits = self.store.query(question, k=self.k)
-        if self.max_distance is not None:
-            hits = [h for h in hits if h.distance <= self.max_distance]
-        return hits
+        """Vector + keyword search, at most two chunks per note (rag/hybrid.py)."""
+        return hybrid_retrieve(self.store, question, k=self.k, max_distance=self.max_distance)
 
     def private_hits(self, hits: list[Hit]) -> list[Hit]:
         return [h for h in hits if not self.privacy.is_public(h)]
@@ -176,7 +180,9 @@ class DocsGate:
 
 def answer_from_hits(question: str, hits: list[Hit], llm: LLMProvider, clock: Clock,
                      history: list[Message] | None = None) -> LocalDocsAnswer:  # fmt: skip
-    """One cited answer from passages Jarvis already retrieved. No tools; one correction round."""
+    """One cited answer from passages Jarvis already retrieved. No tools. One citation correction
+    and one claim correction at most; then made-up markers are stripped, and an answer whose
+    codes, dates or numbers aren't in its cited passages becomes "I'm not sure"."""
     sources = [Citation.from_hit(n, h) for n, h in enumerate(hits, start=1)]
     if not hits:
         return LocalDocsAnswer(NOT_FOUND, stop_reason="not_found")
@@ -184,7 +190,9 @@ def answer_from_hits(question: str, hits: list[Hit], llm: LLMProvider, clock: Cl
     prompt = f"Sources:\n\n{format_context(hits)}\n\nQuestion: {question}"
     messages = [*(history or []), Message("user", prompt)]
     calls = 0
-    for attempt in range(2):
+    cite_nudged = claim_nudged = False
+    extra = f"{question}\n{live_state(clock)}"
+    for _ in range(3):
         calls += 1
         text = llm.chat(system, messages, []).text.strip()
         if text.startswith(NOT_FOUND) or not text:
@@ -192,18 +200,29 @@ def answer_from_hits(question: str, hits: list[Hit], llm: LLMProvider, clock: Cl
         markers = cited_numbers(text)
         invalid = sorted(n for n in markers if not 1 <= n <= len(hits))
         valid = [sources[n - 1] for n in sorted(markers) if n not in invalid]
-        if valid and not invalid:
-            return LocalDocsAnswer(text, valid, sources, "answer", calls=calls)
-        if attempt == 0:
-            nudge = (
-                INVALID_CITATION_NUDGE.format(markers=format_markers(invalid))
-                if valid
-                else CITATION_NUDGE
-            ).replace("tool results", "the sources")
-            messages += [Message("assistant", text), Message("user", nudge)]
+        note = ""
+        if invalid or not valid:
+            if not cite_nudged:
+                cite_nudged = True
+                nudge = (
+                    INVALID_CITATION_NUDGE.format(markers=format_markers(invalid))
+                    if valid
+                    else CITATION_NUDGE
+                ).replace("tool results", "the sources")
+                messages += [Message("assistant", text), Message("user", nudge)]
+                continue
+            if not valid:
+                break
+            text = strip_markers(text, set(invalid))  # keep the verified part, flag the rest
+            note = "\n\n" + INVALID_CITATION_NOTE.format(markers=format_markers(invalid))
+        missing = unsupported_facts(text, [hits[c.n - 1].text for c in valid], extra)
+        if not missing:
+            return LocalDocsAnswer(text + note, valid, sources, "answer", invalid, calls)
+        facts = ", ".join(missing)
+        if not claim_nudged and not note:
+            claim_nudged = True
+            messages += [Message("assistant", text),
+                         Message("user", CLAIM_NUDGE.format(facts=facts))]  # fmt: skip
             continue
-        if valid:
-            note = INVALID_CITATION_NOTE.format(markers=format_markers(invalid))
-            return LocalDocsAnswer(f"{strip_markers(text, set(invalid))}\n\n{note}", valid,
-                                   sources, "answer", invalid, calls)  # fmt: skip
+        return LocalDocsAnswer(NOT_SURE.format(facts=facts), [], sources, "unsure", calls=calls)
     return LocalDocsAnswer(COULDNT_VERIFY, [], sources, "unverified", calls=calls)

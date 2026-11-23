@@ -5,6 +5,15 @@ COULDNT_VERIFY = (
     "I couldn't verify an answer against the indexed documents, so I won't state it as fact. "
     "Check the retrieved sources listed below."
 )
+NOT_SURE = (
+    "I'm not sure: my answer mentioned {facts}, but the notes I cited don't say that, so I won't "
+    "state it. Check the sources below."
+)
+CLAIM_NUDGE = (
+    "Your answer states {facts}, which the cited sources don't contain. Use only codes, dates, "
+    "times and numbers exactly as they appear in the sources you cite, or reply exactly: "
+    f'"{NOT_FOUND}"'
+)
 STEP_LIMIT = "I hit my step limit before finishing. Try a narrower question."
 CITATION_NUDGE = (
     "Your answer has no valid source citations. Rewrite it so every factual claim cites the [n] "
@@ -64,5 +73,5 @@ def is_nudge(text: str) -> bool:
     """True for the agent's own corrective messages (so providers don't mistake them for the
     user's question)."""
     return text in (CITATION_NUDGE, SEARCH_NUDGE) or text.startswith(
-        INVALID_CITATION_NUDGE.split("{", 1)[0]
+        (INVALID_CITATION_NUDGE.split("{", 1)[0], CLAIM_NUDGE.split("{", 1)[0])
     )

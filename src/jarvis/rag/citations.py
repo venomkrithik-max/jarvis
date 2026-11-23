@@ -41,16 +41,21 @@ class SourceLedger:
     def __init__(self) -> None:
         self._by_chunk: dict[str, int] = {}
         self._citations: list[Citation] = []
+        self._texts: list[str] = []  # full passage text, for the claim check
 
     def cite(self, hit: Hit) -> int:
         if hit.id not in self._by_chunk:
             n = len(self._citations) + 1
             self._by_chunk[hit.id] = n
             self._citations.append(Citation.from_hit(n, hit))
+            self._texts.append(hit.text)
         return self._by_chunk[hit.id]
 
     def get(self, n: int) -> Citation | None:
         return self._citations[n - 1] if 1 <= n <= len(self._citations) else None
+
+    def text(self, n: int) -> str:
+        return self._texts[n - 1] if 1 <= n <= len(self._texts) else ""
 
     def all(self) -> list[Citation]:
         return list(self._citations)

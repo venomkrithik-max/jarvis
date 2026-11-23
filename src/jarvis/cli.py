@@ -186,7 +186,9 @@ def print_reply(reply, trace: bool = False) -> None:
     from jarvis.textfmt import plain_text
 
     print(f"{reply.label} {plain_text(reply.text)}")  # label after: a leading bullet stays a bullet
-    shown = reply.citations or (reply.sources if reply.stop_reason == "unverified" else [])
+    shown = reply.citations or (
+        reply.sources if reply.stop_reason in ("unverified", "unsure") else []
+    )
     if shown:
         print("\nSources:" if reply.citations else "\nRetrieved (unverified):")
         for c in shown:
