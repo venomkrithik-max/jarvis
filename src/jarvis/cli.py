@@ -903,6 +903,14 @@ def cmd_tasks(args, settings: Settings) -> int:
     return 0
 
 
+def cmd_guide(args, settings: Settings) -> int:
+    """The get-started checklist: what's ready, what's missing, the command that fixes it."""
+    from jarvis.guide import check_all, real_probes, render
+
+    print(render(check_all(settings, real_probes(settings))))
+    return 0
+
+
 def cmd_stats(args, settings: Settings) -> int:
     store = _store(settings)
     sources = store.source_hashes()
@@ -917,7 +925,7 @@ def main(argv: list[str] | None = None) -> int:
         prog="jarvis", description="Personal assistant and second brain over your own notes"
     )
     parser.add_argument("-v", "--verbose", action="store_true")
-    sub = parser.add_subparsers(dest="cmd", required=True)
+    sub = parser.add_subparsers(dest="cmd")  # no command: the get-started guide
 
     p = sub.add_parser(
         "ingest", help="index your notes folder (JARVIS_NOTES_DIR, default data/notes)"
@@ -1026,6 +1034,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--trace", action="store_true", help="show where the answer came from")
     p.set_defaults(func=cmd_explain)
 
+    p = sub.add_parser("guide", help="get started: check what's ready and what's missing")
+    p.set_defaults(func=cmd_guide)
+
     p = sub.add_parser("show", help="draw a timeline, chart or to-do list to a PNG")
     p.add_argument("kind", choices=["timeline", "chart", "tasks"])
     p.add_argument("source", nargs="*", help="a note in your notes folder, or text")
@@ -1049,6 +1060,8 @@ def main(argv: list[str] | None = None) -> int:
     p.set_defaults(func=cmd_key)
 
     args = parser.parse_args(argv)
+    if args.cmd is None:
+        args.func = cmd_guide
     logging.basicConfig(
         level=logging.INFO if args.verbose else logging.WARNING,
         format="%(levelname)s %(name)s: %(message)s",
