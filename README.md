@@ -179,6 +179,16 @@ jarvis voice                   # Enter = start recording, Enter = stop; say or t
   If it reports silence, go to System Settings > Privacy & Security > Microphone, turn that app
   on, and restart it.
 
+### Spoken voice
+
+`JARVIS_VOICE` in `.env` picks the macOS voice for `jarvis voice` and `jarvis companion`
+(default **Daniel**, English UK). `jarvis voices` lists the English voices on this Mac, best
+quality first (Premium, Enhanced, Compact, Eloquence, Classic). Enhanced and Premium voices
+are free downloads from Apple: System Settings > Accessibility > Spoken Content > System voice
+> Manage Voices. Use the full name to pick one locale, e.g. `JARVIS_VOICE="Eddy (English
+(UK))"`. An unknown name falls back to the macOS default with a warning. All voices run on
+this Mac; Jarvis has no cloud voice.
+
 ### Companion (macOS, Phase 1): talk from any app
 
 ```bash

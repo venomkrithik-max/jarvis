@@ -74,15 +74,19 @@ class StreamRecorder:
         return np.concatenate(chunks)[: self.max_samples]
 
 
-def render_speech(text: str, run: Callable = subprocess.run) -> tuple[np.ndarray, int]:
+def render_speech(text: str, run: Callable = subprocess.run,
+                  voice: str | None = None) -> tuple[np.ndarray, int]:  # fmt: skip
     """`say` -> (float32 mono samples, rate). The temp WAV is deleted before returning."""
     if not shutil.which("say"):
         raise VoiceSetupError("macOS `say` isn't available.")
     folder = Path(tempfile.mkdtemp(prefix="jarvis-say-"))  # 0700, only this user
     wav = folder / "reply.wav"
     try:
-        run(["say", "-o", str(wav), "--file-format=WAVE", "--data-format=LEI16@22050"],
-            input=text, text=True, check=True, timeout=180, capture_output=True)  # fmt: skip
+        from jarvis.voices import say_args
+
+        argv = ["say", *say_args(voice), "-o", str(wav), "--file-format=WAVE",
+                "--data-format=LEI16@22050"]  # fmt: skip
+        run(argv, input=text, text=True, check=True, timeout=180, capture_output=True)
         with wave.open(str(wav), "rb") as w:
             rate, frames = w.getframerate(), w.readframes(w.getnframes())
     finally:
@@ -92,8 +96,9 @@ def render_speech(text: str, run: Callable = subprocess.run) -> tuple[np.ndarray
 
 
 class WavSpeaker:
-    def __init__(self, render: Callable[[str], tuple[np.ndarray, int]] = render_speech) -> None:
-        self.render = render
+    def __init__(self, render: Callable[[str], tuple[np.ndarray, int]] | None = None,
+                 voice: str | None = None) -> None:  # fmt: skip
+        self.render = render or (lambda text: render_speech(text, voice=voice))
 
     def say(self, text: str, on_level: Callable[[float], None], stop: threading.Event) -> None:
         if not text:

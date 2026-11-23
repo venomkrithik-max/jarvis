@@ -307,7 +307,7 @@ def cmd_voice(args, settings: Settings) -> int:
         transcriber = WhisperTranscriber(
             settings.whisper_model, settings.models_dir, vocab=settings.voice_vocab
         )
-        session = VoiceSession(SoundDeviceRecorder(), transcriber, SaySpeaker())
+        session = VoiceSession(SoundDeviceRecorder(), transcriber, SaySpeaker(_voice(settings)))
         session.assistant = build_assistant(settings, session.confirm)
         show_morning_summary(settings)
         session.run()
@@ -358,7 +358,7 @@ def cmd_companion(args, settings: Settings) -> int:
     engine = Engine(
         orb=orb, recorder=StreamRecorder(), transcriber=transcriber,
         assistant=build_assistant(settings, confirm),
-        speaker=None if args.no_speak else WavSpeaker(),
+        speaker=None if args.no_speak else WavSpeaker(voice=_voice(settings)),
         render=lambda reply: format_reply(reply, args.trace), speakable=speakable,
         explain=explain,
     )  # fmt: skip
@@ -373,6 +373,38 @@ def cmd_companion(args, settings: Settings) -> int:
     except RuntimeError as exc:
         print(f"Error: {exc}")
         return 1
+    return 0
+
+
+def _voice(settings: Settings) -> str | None:
+    """JARVIS_VOICE checked against the installed macOS voices (unknown -> macOS default)."""
+    from jarvis import voices
+
+    name, warning = voices.resolve(settings.voice, voices.installed())
+    if warning:
+        print(f"warning: {warning}", file=sys.stderr)
+    return name
+
+
+def cmd_voices(args, settings: Settings) -> int:
+    from jarvis import voices
+
+    found = voices.installed(args.lang)
+    if not found:
+        print("No voices found (is `say` available?).")
+        return 1
+    current, warning = voices.resolve(settings.voice, found)
+    print(f"{'Voice':<12} {'Locale':<7} {'Quality':<10} Full name")
+    for v in found:
+        mark = "  <- JARVIS_VOICE" if v.name == current else ""
+        print(f"{v.name:<12} {v.locale:<7} {v.quality:<10} {v.full_name}{mark}")
+    best = {v.quality for v in found}
+    if not best & {"Premium", "Enhanced"}:
+        print("\nNo Enhanced or Premium voices are installed. Add them (free, from Apple) in "
+              "System Settings > Accessibility > Spoken Content > System voice > Manage "
+              "Voices.")  # fmt: skip
+    if warning:
+        print(f"\nwarning: {warning}")
     return 0
 
 
@@ -865,6 +897,10 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("action", choices=["start", "stop", "status"])
     p.add_argument("--cpu", action="store_true", help="CPU only (-ngl 0)")
     p.set_defaults(func=cmd_local)
+
+    p = sub.add_parser("voices", help="list macOS voices (JARVIS_VOICE picks one)")
+    p.add_argument("--lang", default="en", help="language prefix, default en")
+    p.set_defaults(func=cmd_voices)
 
     p = sub.add_parser(
         "companion", help="hold Ctrl+Alt to talk from any app; orb; tap Option+Command to type"

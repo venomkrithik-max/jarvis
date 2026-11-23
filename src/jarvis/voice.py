@@ -276,13 +276,17 @@ class SoundDeviceRecorder:
 class SaySpeaker:
     """macOS `say`. Text goes in on stdin, so it can never be parsed as command-line options."""
 
-    def __init__(self) -> None:
+    def __init__(self, voice: str | None = None) -> None:
         self.available = shutil.which("say") is not None
+        self.voice = voice  # already checked by jarvis.voices.resolve (None: macOS default)
 
     def say(self, text: str) -> None:
+        from jarvis.voices import say_args
+
         if self.available and text:
             with contextlib.suppress(subprocess.TimeoutExpired, KeyboardInterrupt):
-                subprocess.run(["say"], input=text, text=True, check=False, timeout=180)
+                subprocess.run(["say", *say_args(self.voice)], input=text, text=True,
+                               check=False, timeout=180)  # fmt: skip
 
 
 def download_model(model: str, models_dir: Path) -> Path:

@@ -61,6 +61,8 @@ class Settings:
     mcp_confirm: str
     whisper_model: str = "base.en"
     voice_vocab: str = "Jarvis."
+    voice: str = "Daniel"  # macOS voice for spoken replies (jarvis voices lists them)
+    orb_size: str = "default"  # companion orb: default | small
     morning_summary: bool = True
     general_provider: str = ""  # "" = same as llm_provider; e.g. "local" for general answers
     docs_provider: str = "gemini"  # gemini (main provider) | local | auto (see rag/privacy.py)
@@ -108,6 +110,8 @@ class Settings:
                 "JARVIS_WHISPER_MODEL", ("tiny.en", "base.en", "small.en"), "base.en"
             ),  # fmt: skip
             voice_vocab=env("JARVIS_VOICE_VOCAB", "Jarvis."),
+            voice=env("JARVIS_VOICE", "Daniel").strip(),
+            orb_size=_choice("JARVIS_ORB_SIZE", ("default", "small"), "default"),
             morning_summary=env("JARVIS_MORNING_SUMMARY", "1").strip().lower()
             not in ("0", "false", "no", "off"),
             general_provider=_choice("JARVIS_GENERAL_PROVIDER", ("", *PROVIDERS), ""),
