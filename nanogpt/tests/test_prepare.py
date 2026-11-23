@@ -92,3 +92,23 @@ def test_split_on_from_the_command_line(tmp_path):
     assert main(["--input", str(src), "--out", str(tmp_path / "d"), "--vocab-size", "280",
                  "--split-on", "|SEP|"]) == 0  # fmt: skip
     assert json.loads((tmp_path / "d" / "meta.json").read_text())["documents"] == 2
+
+
+def test_reusing_a_tokenizer_gives_the_same_tokens_as_the_one_it_came_from(tmp_path):
+    import numpy as np
+
+    from tinygpt.prepare import prepare
+
+    src = tmp_path / "src"
+    src.mkdir()
+    (src / "a.txt").write_text(
+        "the cat sat on the mat. " * 40 + "<|endoftext|>" + "a dog ran. " * 40
+    )
+    first = prepare(src, tmp_path / "one", vocab_size=300, split_on="<|endoftext|>")
+    again = prepare(src, tmp_path / "two", split_on="<|endoftext|>",
+                    tokenizer=tmp_path / "one" / "tokenizer.json")  # fmt: skip
+    assert first == again
+    for split in ("train", "val"):
+        a = np.fromfile(tmp_path / "one" / f"{split}.bin", dtype=np.uint16)
+        b = np.fromfile(tmp_path / "two" / f"{split}.bin", dtype=np.uint16)
+        assert np.array_equal(a, b)

@@ -101,3 +101,27 @@ def test_command_line_train_resume_and_sample(data_dir, tmp_path, capsys):
     assert sample_cli.main(["--ckpt", str(out / "ckpt.pt"), "--prompt", "The ", "--tokens", "5",
                             "--seed", "1"]) == 0  # fmt: skip
     assert capsys.readouterr().out.startswith("The ")
+
+
+@pytest.mark.skipif(not torch.backends.mps.is_available(), reason="no Mac GPU here")
+def test_gpu_opt_in_trains_saves_cpu_tensors_and_resumes(data_dir, tmp_path):
+    out = tmp_path / "gpu"
+    hist = train(cfg(data_dir, out, max_iters=30, eval_interval=15, lr_decay_iters=60,
+                     device="mps"))  # fmt: skip
+    assert hist["device"] == "mps" and hist["evals"][-1]["val_loss"] < hist["evals"][0]["val_loss"]
+    ck = torch.load(out / "ckpt.pt", weights_only=True)
+    assert all(t.device.type == "cpu" for t in ck["model"].values())  # samples on the CPU
+    more = train(cfg(data_dir, out, max_iters=40, eval_interval=10, lr_decay_iters=60,
+                     device="mps", resume=True))  # fmt: skip
+    assert more["start_iter"] == 30 and more["final_iter"] == 40
+    from tinygpt.sample import sample
+
+    assert sample(out / "ckpt.pt", "the", max_new_tokens=5, seed=1).startswith("the")
+
+
+def test_device_flag_on_the_command_line(data_dir, tmp_path):
+    from tinygpt.train import main
+
+    with pytest.raises(ValueError, match="unknown device"):
+        main(["--data", str(data_dir), "--out", str(tmp_path / "o"), "--preset", "smoke",
+              "--max-iters", "1", "--device", "auto"])  # fmt: skip

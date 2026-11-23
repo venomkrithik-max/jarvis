@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import json
+from array import array
 from pathlib import Path
 
 import numpy as np
@@ -33,7 +34,11 @@ def collect(root: Path) -> list[Path]:
 
 
 def prepare(src: Path | str, out: Path | str, vocab_size: int = 4096,
-            val_fraction: float = 0.1, split_on: str | None = None) -> dict:  # fmt: skip
+            val_fraction: float = 0.1, split_on: str | None = None,
+            tokenizer: Path | str | None = None) -> dict:  # fmt: skip
+    """`tokenizer`: reuse an existing tokenizer.json instead of training one (big corpora, and
+    checkpoints that should share a vocabulary). Token ids are stored as uint16 as they're made,
+    so memory stays near the size of the text, not of a Python list of ints."""
     if not 0 < val_fraction <= 0.5:
         raise ValueError(f"val_fraction must be in (0, 0.5], got {val_fraction}")
     src, out = Path(src).expanduser(), Path(out)
@@ -46,14 +51,14 @@ def prepare(src: Path | str, out: Path | str, vocab_size: int = 4096,
         texts = [t for t in texts if t]
         if not texts:
             raise ValueError(f"{src}: nothing left after splitting on {split_on!r}")
-    tok = ByteBPE.train("\n\n".join(texts), vocab_size)
+    tok = ByteBPE.load(tokenizer) if tokenizer else ByteBPE.train("\n\n".join(texts), vocab_size)
     if tok.vocab_size > 65535:
         raise ValueError("vocab_size must fit in uint16")
-    ids: list[int] = []
+    ids = array("H")
     for text in texts:
         ids.extend(tok.encode(text))
         ids.append(tok.eot)
-    arr = np.asarray(ids, dtype=np.uint16)
+    arr = np.frombuffer(ids, dtype=np.uint16)
     n_val = max(1, int(len(arr) * val_fraction))
     out.mkdir(parents=True, exist_ok=True)
     arr[:-n_val].tofile(out / "train.bin")
@@ -77,8 +82,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument(
         "--split-on", help='literal document separator inside files, e.g. "<|endoftext|>"'
     )
+    ap.add_argument("--tokenizer", help="reuse this tokenizer.json instead of training one")
     args = ap.parse_args(argv)
-    meta = prepare(args.input, args.out, args.vocab_size, args.val_fraction, args.split_on)
+    meta = prepare(args.input, args.out, args.vocab_size, args.val_fraction, args.split_on,
+                   args.tokenizer)  # fmt: skip
     print(json.dumps(meta, indent=2))
     return 0
 

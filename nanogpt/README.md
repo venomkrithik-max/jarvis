@@ -43,6 +43,27 @@ samples. On an M4, validation loss falls from 5.78 (random guessing) to about 0.
 `--split-on` makes each story its own document ending in the real end-of-text token, so the
 separator isn't learned as text.
 
+## Longer run on the Mac GPU (opt-in): 450 MB of TinyStories
+
+Training uses the CPU unless you pass `--device mps` (Apple's GPU). Nothing picks the GPU by
+itself, and an unavailable GPU is an error, not a quiet switch. Checkpoints always hold CPU
+tensors, so sampling stays on the CPU.
+
+The first 450 MiB of `TinyStoriesV2-GPT4-train.txt` (2.2 GB in full) is fetched with an HTTP
+range request, then cut at the last complete story (575,852 stories). It reuses the
+tokenizer from the 22.5 MB run, so both checkpoints share one vocabulary:
+
+```bash
+curl -L -r 0-471859199 -o data/raw/tinystories-450m/part.txt \
+  https://huggingface.co/datasets/roneneldan/TinyStories/resolve/main/TinyStoriesV2-GPT4-train.txt
+# (trim to the last "<|endoftext|>", then)
+.venv/bin/python -m tinygpt.prepare --input data/raw/tinystories-450m --out data/tinystories-450m \
+    --split-on "<|endoftext|>" --tokenizer data/tinystories/tokenizer.json
+.venv/bin/python -m tinygpt.train --data data/tinystories-450m --out out/tinystories-450m \
+    --preset small --batch-size 32 --max-iters 20000 --lr-decay-iters 20000 --warmup-iters 200 \
+    --eval-interval 500 --eval-iters 20 --log-interval 100 --device mps    # add --resume to continue
+```
+
 ## Train on your own text
 
 ```bash

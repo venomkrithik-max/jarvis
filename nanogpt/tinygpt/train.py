@@ -1,5 +1,5 @@
-"""Training loop on the CPU: AdamW, warmup + cosine decay, gradient clipping, evals, atomic
-checkpoints and exact resume.
+"""Training loop: AdamW, warmup + cosine decay, gradient clipping, evals, atomic checkpoints
+and exact resume. The CPU by default; the GPU only with --device (see device.py).
 
     python -m tinygpt.train --data data/notes --out out/notes --preset small \
         --max-iters 2000 --lr-decay-iters 4000
@@ -25,7 +25,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from tinygpt.device import cpu_device, set_threads
+from tinygpt.device import CPU, pick_device, set_threads
 from tinygpt.model import GPT, GPTConfig, config_for
 from tinygpt.tokenizer import ByteBPE
 
@@ -52,6 +52,7 @@ class TrainConfig:
     log_interval: int = 50  # 0 = quiet
     seed: int = 1337
     threads: int = 4
+    device: str = "cpu"  # cpu (default) | the Mac GPU, opt-in by name (see device.py)
     resume: bool = False
 
 
@@ -90,8 +91,19 @@ def _config_dict(c: TrainConfig) -> dict:
     return {k: (str(v) if isinstance(v, Path) else v) for k, v in asdict(c).items()}
 
 
+def _to_cpu(obj):
+    """Checkpoints always hold CPU tensors, so they load anywhere (and sample on the CPU)."""
+    if isinstance(obj, torch.Tensor):
+        return obj.detach().to(CPU)
+    if isinstance(obj, dict):
+        return {k: _to_cpu(v) for k, v in obj.items()}
+    if isinstance(obj, list | tuple):
+        return type(obj)(_to_cpu(v) for v in obj)
+    return obj
+
+
 def train(c: TrainConfig) -> dict:
-    device = cpu_device()
+    device = pick_device(c.device)
     set_threads(c.threads)
     data_dir, out = Path(c.data_dir), Path(c.out_dir)
     meta = json.loads((data_dir / "meta.json").read_text())
@@ -104,9 +116,10 @@ def train(c: TrainConfig) -> dict:
     if c.resume:
         if not ckpt_path.exists():
             raise FileNotFoundError(f"{ckpt_path} not found: nothing to resume")
-        ck = torch.load(ckpt_path, map_location=device, weights_only=True)
+        ck = torch.load(ckpt_path, map_location=CPU, weights_only=True)
         model = GPT(GPTConfig(**ck["model_args"]))
         model.load_state_dict(ck["model"])
+        model.to(device)
         opt = _optimizer(model, c)
         opt.load_state_dict(ck["optimizer"])
         gen = torch.Generator()
@@ -117,6 +130,7 @@ def train(c: TrainConfig) -> dict:
         torch.manual_seed(c.seed)
         model = GPT(config_for(c.preset, meta["vocab_size"], block_size=c.block_size,
                                dropout=c.dropout))  # fmt: skip
+        model.to(device)
         opt = _optimizer(model, c)
         gen = torch.Generator().manual_seed(c.seed)
         iter_num, best = 0, float("inf")
@@ -140,14 +154,14 @@ def train(c: TrainConfig) -> dict:
         g = torch.Generator().manual_seed(c.seed + 9_999)  # own stream: training is unaffected
         losses = {}
         for s, arr in splits.items():
-            vals = [model(*_batch(arr, block, c.batch_size, g))[1].item()
+            vals = [model(*(t.to(device) for t in _batch(arr, block, c.batch_size, g)))[1].item()
                     for _ in range(c.eval_iters)]  # fmt: skip
             losses[f"{s}_loss"] = float(np.mean(vals))
         model.train()
         return losses
 
     def checkpoint() -> None:
-        _save({"model": model.state_dict(), "optimizer": opt.state_dict(),
+        _save({"model": _to_cpu(model.state_dict()), "optimizer": _to_cpu(opt.state_dict()),
                "model_args": asdict(model.config), "config": _config_dict(c),
                "tokenizer": tok.to_dict(), "iter_num": iter_num, "best_val_loss": best,
                "generator_state": gen.get_state(), "torch_rng_state": torch.get_rng_state()},
@@ -163,7 +177,7 @@ def train(c: TrainConfig) -> dict:
         lr = lr_at(iter_num, c)
         for group in opt.param_groups:
             group["lr"] = lr
-        x, y = _batch(splits["train"], block, c.batch_size, gen)
+        x, y = (t.to(device) for t in _batch(splits["train"], block, c.batch_size, gen))
         _, loss = model(x, y)
         opt.zero_grad(set_to_none=True)
         loss.backward()
@@ -185,7 +199,7 @@ def train(c: TrainConfig) -> dict:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(prog="python -m tinygpt.train", description="Train on the CPU.")
+    ap = argparse.ArgumentParser(prog="python -m tinygpt.train", description="Train a small GPT.")
     ap.add_argument("--data", required=True, help="folder made by tinygpt.prepare")
     ap.add_argument("--out", required=True, help="checkpoint folder")
     for f in fields(TrainConfig):
