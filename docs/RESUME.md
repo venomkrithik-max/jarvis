@@ -2,7 +2,8 @@
 
 Every number below is measured in this repo (2026-11-23): eval reports in `docs/eval-results/`,
 training logs in `nanogpt/out/` (gitignored; the curve and samples are in `nanogpt/docs/`),
-test counts from `pytest -q`.
+test counts from `pytest -q`. Each eval set has 12 questions (`#` comment lines in the
+files are skipped by the loader).
 
 - **Built Jarvis, a privacy-first personal assistant in Python (macOS)** that answers
   questions from a user's own notes with citations, using hybrid retrieval (Chroma +
@@ -11,12 +12,13 @@ test counts from `pytest -q`.
   (Qwen3.5 4B, 2.74 GB, llama.cpp behind a Keychain API key) and personal actions never call
   a model. Covered by 826 automated tests.
 
-- **Designed an evaluation harness (`jarvis eval`)** comparing Gemini and the local model on
-  fixed question sets with citation and "no model call" invariants: the local model scored
-  12/12 on notes questions, 12/12 on general questions and 11/12 on a harder multi-step set;
-  Gemini scored 12/12 on notes and 10/12 on general (2 not run because of the free-tier
-  quota). Added a claim check that rejects answers whose codes, dates or numbers are not in
-  the cited note.
+- **Designed an evaluation harness (`jarvis eval`)** that runs fixed question sets against
+  several models and checks citations and "no model call" rules for personal actions. The
+  local 4B model answered 12 of 12 notes questions, 12 of 12 general questions and 11 of 12
+  harder multi-step questions correctly; Gemini answered 12 of 12 notes questions and 10 of 10
+  general questions it was run on (the remaining 2 general questions and the hard set were
+  not run because of the free-tier quota). Added a claim check that rejects answers whose
+  codes, dates or numbers are not in the cited note.
 
 - **Implemented a GPT from scratch in PyTorch (tinygpt)**: byte-level BPE tokenizer, data
   pipeline, training loop with exact checkpoint resume, and sampling; trained a 12.3M-parameter

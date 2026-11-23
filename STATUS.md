@@ -347,7 +347,7 @@ This was the first real-API run of the Gemini adapter (only mocks before). `.env
 - tinygpt finished: 20,000 steps, train 1.418 / val 1.437, 12.3M params, ~3.3 h on the M4 GPU;
   nanogpt/README.md rewritten with results, curve, samples and limits (`37176ef`).
 - `jarvis eval` after the quota reset (reports in docs/eval-results/):
-  notes Gemini 12/12, local 12/12; general Gemini 10/12 (2 not run: free daily quota after
+  notes Gemini 12/12, local 12/12; general Gemini 10 of 10 answered (2 not run: free daily quota after
   ~20 requests), local 12/12; hard local 11/12, Gemini not measured (quota).
 - README is now one page (architecture diagram, run, private by default, commands, measured
   results); the full guide moved to docs/USAGE.md. docs/RESUME.md has three bullets using

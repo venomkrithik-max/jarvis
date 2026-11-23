@@ -90,9 +90,13 @@ llama.cpp on Metal):**
 | Question set | Gemini | Local |
 |---|---|---|
 | Notes: 9 docs questions on public eval notes + 3 personal checks | 12/12 | 12/12 |
-| General: 12 general-knowledge questions | 10/12 answered correctly; 2 not run (free daily quota hit) | 12/12 |
+| General: 12 general-knowledge questions | 10 of 10 answered correctly; 2 not run (free daily quota) | 12/12 |
 | Hard: 7 multi-step docs + 5 reasoning questions | not measured (quota) | 11/12 |
 
+- Each set has 12 questions: `notes.jsonl` (15 lines) and `hard.jsonl` (14 lines) also hold
+  3 and 2 `#` comment lines, which the loader skips.
+- Gemini hard set and two general questions not yet run (free-tier quota); rerun command:
+  `jarvis local start`, then `jarvis eval --providers gemini --file evals/hard.jsonl --delay 13`.
 - The local model's one miss on the hard set is real: asked whether a reminder that went off
   3 hours ago gets snoozed, it said "yes" before explaining why not.
 - Personal checks: routed to personal mode with **zero model calls** for both.
