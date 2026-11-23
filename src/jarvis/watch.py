@@ -4,7 +4,9 @@
   clock changes and sleep/wake are picked up), then notifies. Ctrl-C stops it.
 - Each reminder is notified once. The time is saved in reminders.json, so a restarted watcher
   doesn't repeat it. One that came due while nothing was watching (Mac asleep, watcher off)
-  is shown on the next tick with the time it was due.
+  is shown on the next tick with the time it was due. **Several** missed ones come back as one
+  catch-up notification ("3 missed reminders: ..."), not a burst; the terminal lists each. A
+  repeating reminder missed several times counts once and moves on to its next time.
 - A failed notification isn't marked, so it's tried again on the next tick.
 - Notifications go through /usr/bin/osascript with the title and text passed as arguments to
   a fixed script, never spliced into it, so reminder text can't change what runs.
@@ -28,6 +30,8 @@ from jarvis.clock import Clock
 from jarvis.tools.reminders import Reminder, ReminderStore
 
 TITLE = "Jarvis reminder"
+CATCH_UP_TITLE = "Jarvis: {n} missed reminders"
+CATCH_UP_SHOWN = 3  # reminders named in the catch-up notification; the rest are "+N more"
 LATE_AFTER = timedelta(minutes=2)
 OSASCRIPT = "/usr/bin/osascript"
 _SCRIPT = [
@@ -105,18 +109,43 @@ class Watcher:
         late = self.clock.now() - r.due_at > LATE_AFTER
         return f"{r.text} (was due {r.due_at:%d %b %H:%M})" if late else r.text
 
+    def _late(self, r: Reminder) -> bool:
+        return self.clock.now() - r.due_at > LATE_AFTER
+
+    def _mark(self, r: Reminder, missed: bool = False) -> None:
+        updated = self.reminders.mark_notified(r.id)
+        nxt = (f"; {updated.repeat_label}, next {updated.due_at:%a %d %b %H:%M}"
+               if updated and updated.repeat else "")  # fmt: skip
+        what = f"missed (was due {r.due_at:%d %b %H:%M})" if missed else "reminder"
+        self.print_fn(f"[{self.clock.now():%H:%M}] {what}: {r.text}  (id {r.id}{nxt})")
+
+    def catch_up_body(self, late: list[Reminder]) -> str:
+        named = [f"{r.text} ({r.due_at:%d %b %H:%M})" for r in late[:CATCH_UP_SHOWN]]
+        more = len(late) - CATCH_UP_SHOWN
+        return "; ".join(named) + (f"; +{more} more (see the terminal)" if more > 0 else "")
+
     def tick(self) -> list[Reminder]:
+        pending = self.reminders.pending_notifications()
+        late = sorted((r for r in pending if self._late(r)), key=lambda r: r.due_at)
         shown = []
-        for r in self.reminders.pending_notifications():
+        if len(late) >= 2:  # one catch-up instead of a burst after sleep
+            try:
+                self.notify(CATCH_UP_TITLE.format(n=len(late)), self.catch_up_body(late))
+            except NotifyError as exc:
+                self.print_fn(f"Couldn't show the catch-up notification: {exc}. Will retry.")
+            else:
+                for r in late:
+                    self._mark(r, missed=True)
+                shown += late
+        for r in pending:
+            if len(late) >= 2 and r in late:
+                continue
             try:
                 self.notify(TITLE, self._body(r))
             except NotifyError as exc:
                 self.print_fn(f"Couldn't show the notification for {r.id}: {exc}. Will retry.")
                 continue
-            updated = self.reminders.mark_notified(r.id)
-            nxt = (f"; {updated.repeat_label}, next {updated.due_at:%a %d %b %H:%M}"
-                   if updated and updated.repeat else "")  # fmt: skip
-            self.print_fn(f"[{self.clock.now():%H:%M}] reminder: {r.text}  (id {r.id}{nxt})")
+            self._mark(r)
             shown.append(r)
         return shown
 

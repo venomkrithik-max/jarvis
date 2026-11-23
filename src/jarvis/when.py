@@ -2,7 +2,8 @@
 
 parse_when("pay the fee tomorrow at 6pm", now) -> ("pay the fee", <tomorrow 18:00 IST>)
 Understands: ISO dates (optionally with HH:MM), "20 Nov [2026]", "November 20[, 2026]",
-today / tonight / tomorrow / day after tomorrow, "in N minutes|hours|days|weeks",
+today / tonight / tomorrow / day after tomorrow (before 4 am, "tomorrow" is the calendar day
+that has just started), "in N minutes|hours|days|weeks",
 "[on|next|this] monday", and "at 6pm" / "at 18:30" / "6:30 pm". Date only -> 09:00.
 """
 
@@ -11,7 +12,7 @@ from __future__ import annotations
 import re
 from datetime import date, datetime, time, timedelta
 
-from jarvis.clock import IST
+from jarvis.clock import IST, late_night
 
 DEFAULT_TIME = time(9, 0)
 _MONTHS = {
@@ -76,6 +77,8 @@ def parse_when(text: str, now: datetime) -> tuple[str, datetime | None]:
     elif m := _RELDAY.search(text):
         word = m[1].lower()
         offset = 2 if word.startswith("day") else 1 if word == "tomorrow" else 0
+        if offset and late_night(now):  # at 1 am, "tomorrow" is the day that just started
+            offset -= 1
         day = today + timedelta(days=offset)
         tonight = word == "tonight"
         take(m)

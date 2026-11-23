@@ -8,7 +8,7 @@ import re
 from dataclasses import dataclass, field
 
 from jarvis.agent.executor import Confirm, ToolTrace, deny_all, execute_tool_call
-from jarvis.clock import Clock
+from jarvis.clock import Clock, late_night
 from jarvis.llm.base import LLMProvider, Message
 from jarvis.prompts import (
     AGENT_SYSTEM_PROMPT,
@@ -67,9 +67,14 @@ class AgentResult:
 def live_state(clock: Clock) -> str:
     """Date and time only. No profile, memory or other personal data goes in the prompt."""
     now = clock.now()
-    return (
-        f"<live_state>\ntoday: {now:%Y-%m-%d} ({now:%A}), local time {now:%H:%M} IST\n</live_state>"
-    )
+    late = ""
+    if late_night(now):  # 4 am turnover: at 1 am the user's "tomorrow" is today's date
+        late = (
+            f'\nnote: it is after midnight, so the user\'s "tomorrow" most likely means '
+            f'{now:%A %Y-%m-%d} (today\'s date) and "tonight" means the night now ending'
+        )
+    return (f"<live_state>\ntoday: {now:%Y-%m-%d} ({now:%A}), local time {now:%H:%M} IST{late}"
+            "\n</live_state>")  # fmt: skip
 
 
 class Agent:

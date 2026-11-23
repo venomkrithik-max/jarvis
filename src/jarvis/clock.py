@@ -2,10 +2,23 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Protocol
 
 IST = timezone(timedelta(hours=5, minutes=30), "IST")
+
+# The user's day turns over at 4 am, not midnight: at 1 am you're still in "tonight", and
+# "tomorrow" means the day that has just started on the calendar.
+DAY_STARTS_HOUR = 4
+
+
+def user_day(now: datetime) -> date:
+    """The day the user is living in: before 4 am it's still the previous calendar day."""
+    return (now.astimezone(IST) - timedelta(hours=DAY_STARTS_HOUR)).date()
+
+
+def late_night(now: datetime) -> bool:
+    return now.astimezone(IST).hour < DAY_STARTS_HOUR
 
 
 class Clock(Protocol):

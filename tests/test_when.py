@@ -67,3 +67,34 @@ def test_cli_confirm_treats_ctrl_d_or_ctrl_c_as_no(monkeypatch, exc):
     monkeypatch.setattr("builtins.input", boom)
     call = SimpleNamespace(name="set_reminder", arguments={"text": "x"})
     assert cli._cli_confirm(False)(call, None) is False
+
+
+# ---- 4 am turnover ----------------------------------------------------------------------------
+
+LATE = datetime(2026, 11, 24, 0, 40, tzinfo=IST)  # 00:40 on Tuesday: still Monday night
+
+
+@pytest.mark.parametrize(
+    ("text", "due"),
+    [
+        ("tomorrow at 8am to revise ML-II", "2026-11-24 08:00"),  # the day that just started
+        ("day after tomorrow to pay rent", "2026-11-25 09:00"),
+        ("today at 6pm to call home", "2026-11-24 18:00"),  # calendar today is unchanged
+    ],
+)
+def test_before_4am_tomorrow_means_the_day_that_just_started(text, due):
+    assert parse_when(text, LATE)[1].strftime("%Y-%m-%d %H:%M") == due
+
+
+def test_after_4am_tomorrow_is_the_next_day_again():
+    early = datetime(2026, 11, 24, 4, 0, tzinfo=IST)
+    assert parse_when("tomorrow at 8am to x", early)[1].strftime("%Y-%m-%d") == "2026-11-25"
+
+
+def test_live_state_tells_the_model_about_late_night():
+    from jarvis.agent.loop import live_state
+    from jarvis.clock import FixedClock
+
+    late = live_state(FixedClock(LATE))
+    assert "after midnight" in late and "Tuesday 2026-11-24" in late
+    assert "after midnight" not in live_state(FixedClock(NOW))

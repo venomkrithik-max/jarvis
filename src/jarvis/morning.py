@@ -7,20 +7,18 @@ sent. Turn it off with JARVIS_MORNING_SUMMARY=0.
 
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from pathlib import Path
 
-from jarvis.clock import IST, Clock
+from jarvis.clock import DAY_STARTS_HOUR, IST, Clock, user_day
 from jarvis.daily import daily_summary
 from jarvis.memory import MemoryStore
 from jarvis.storage import read_json, write_json_atomic
 from jarvis.tools.reminders import ReminderStore
 
-DAY_STARTS_HOUR = 4
-
 
 def brief_day(now: datetime) -> date:
-    return (now.astimezone(IST) - timedelta(hours=DAY_STARTS_HOUR)).date()
+    return user_day(now)
 
 
 def _greeting(now: datetime) -> str:

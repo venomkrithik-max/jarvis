@@ -206,3 +206,51 @@ def test_snoozing_a_repeating_reminder_moves_only_this_time(store, clock):
     assert len(w.tick()) == 1
     assert store.list()[0].due_at.isoformat() == "2026-11-16T10:30:00+05:30"  # series intact
     assert notes is None
+
+
+# ---- catch-up after sleep ----------------------------------------------------------------------
+
+
+def test_several_missed_reminders_come_back_as_one_catch_up(store, clock):
+    for i, t in enumerate(["11:00", "11:30", "12:00", "12:30", "13:00"]):
+        store.add(f"task {i}", f"2026-11-15T{t}")
+    clock.advance(hours=4)  # Mac asleep 10:00-14:00
+    w, out = make(store, clock, notes := Notes())
+    assert len(w.tick()) == 5
+    [(title, body)] = notes.sent
+    assert title == "Jarvis: 5 missed reminders"
+    assert body.startswith("task 0 (15 Nov 11:00); task 1") and "+2 more" in body
+    assert sum("missed (was due" in line for line in out) == 5  # the terminal lists each
+    assert w.tick() == [] and len(notes.sent) == 1  # all marked: no repeat
+
+
+def test_catch_up_and_an_on_time_reminder_are_separate(store, clock):
+    store.add("late a", "2026-11-15T10:10")
+    store.add("late b", "2026-11-15T10:20")
+    store.add("now", "2026-11-15T11:00")
+    clock.advance(minutes=61)  # 11:01: "now" is on time, the others are late
+    w, _ = make(store, clock, notes := Notes())
+    w.tick()
+    assert notes.sent[0][0] == "Jarvis: 2 missed reminders"
+    assert notes.sent[1] == ("Jarvis reminder", "now")
+
+
+def test_a_failed_catch_up_marks_nothing_and_retries(store, clock):
+    store.add("a", "2026-11-15T10:10")
+    store.add("b", "2026-11-15T10:20")
+    clock.advance(hours=2)
+    w, out = make(store, clock, Notes(fail=True))
+    assert w.tick() == [] and any("catch-up" in line for line in out)
+    w2, _ = make(store, clock, notes := Notes())
+    assert len(w2.tick()) == 2 and notes.sent[0][0] == "Jarvis: 2 missed reminders"
+
+
+def test_a_repeating_reminder_missed_many_times_counts_once(store, clock):
+    store.add("drink water", "2026-11-15T10:30", repeat="every 1 hours")
+    store.add("stretch", "2026-11-15T11:00")
+    clock.advance(hours=6)  # missed 6 occurrences of the repeat
+    w, _ = make(store, clock, notes := Notes())
+    w.tick()
+    assert notes.sent[0][0] == "Jarvis: 2 missed reminders"
+    water = next(r for r in store.list() if r.text == "drink water")
+    assert water.due_at > clock.now()  # moved on to its next time, not replayed 6 times
