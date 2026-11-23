@@ -295,6 +295,15 @@ def cmd_chat(args, settings: Settings) -> int:
     return 0
 
 
+def cmd_explain(args, settings: Settings) -> int:
+    """Short exam-style steps: your notes first (cited), then the local model. Never Gemini."""
+    from jarvis.router import Mode
+
+    assistant = build_assistant(settings, _cli_confirm(False))
+    print_reply(assistant.ask(" ".join(args.topic), mode=Mode.EXPLAIN), trace=args.trace)
+    return 0
+
+
 def cmd_voice(args, settings: Settings) -> int:
     from jarvis.voice import (
         RenderedSpeaker,
@@ -961,6 +970,11 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("action", choices=["start", "stop", "status"])
     p.add_argument("--cpu", action="store_true", help="CPU only (-ngl 0)")
     p.set_defaults(func=cmd_local)
+
+    p = sub.add_parser("explain", help="explain a topic in short exam-style steps (local)")
+    p.add_argument("topic", nargs="+")
+    p.add_argument("--trace", action="store_true", help="show where the answer came from")
+    p.set_defaults(func=cmd_explain)
 
     p = sub.add_parser("voices", help="list macOS voices (JARVIS_VOICE picks one)")
     p.add_argument("--lang", default="en", help="language prefix, default en")

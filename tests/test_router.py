@@ -45,7 +45,10 @@ CASES = [
     ("remember how recursion works", Mode.GENERAL),
     ("Can you help me remember how recursion works?", Mode.GENERAL),
     ("what is a task scheduler in an OS?", Mode.GENERAL),
-    ("explain note-taking techniques for exams", Mode.GENERAL),
+    ("explain note-taking techniques for exams", Mode.EXPLAIN),
+    ("Jarvis, explain recursion", Mode.EXPLAIN),
+    ("can you explain this?", Mode.EXPLAIN),
+    ("what does explain mean?", Mode.GENERAL),  # not a request to explain
     ("remind me what the late fee is", Mode.GENERAL),  # a question, not a reminder
     ("my notes app keeps crashing, how do I fix it?", Mode.GENERAL),
     ("how do I organise my notes folder?", Mode.GENERAL),
@@ -122,7 +125,7 @@ def test_llm_classifier_sends_only_the_question_and_validates_output():
 
 
 def test_there_is_no_student_mode():
-    assert {m.value for m in Mode} == {"docs", "general", "personal"}
+    assert {m.value for m in Mode} == {"docs", "general", "personal", "explain"}
 
 
 SNOOZES = ["snooze", "snooze 10 minutes", "Snooze until 6pm", "jarvis, snooze it for an hour",
@@ -140,7 +143,7 @@ def test_snooze_word_in_a_question_is_not_personal():
 
 # ---- step 5: follow-ups keep the previous mode ----------------------------------------------
 
-FOLLOW_UPS = ["why?", "what about the late fee?", "and the second one?", "explain that",
+FOLLOW_UPS = ["why?", "what about the late fee?", "and the second one?",
               "tell me more", "how so?", "what does that mean?", "is it free?"]  # fmt: skip
 
 

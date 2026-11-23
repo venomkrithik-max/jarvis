@@ -57,6 +57,12 @@ INVALID_CITATION_NOTE = (
     "Note: removed citation(s) {markers} because they match no retrieved source; the statements "
     "they were attached to are unverified."
 )
+EXPLAIN_STYLE = """Explain it as a short exam-style answer:
+- First line: a one-sentence definition or summary.
+- Then 3 to 6 numbered steps, one short line each, in the order you'd write them in an exam.
+- Last line: "Key point:" and the one thing to remember.
+Plain text, no headings, no tables."""
+EXPLAIN_NOT_IN_NOTES = "Not in your notes, so this is from the local model:"
 GENERAL_LABEL = "[General answer, not from your documents]"
 LOCAL_LABEL = "[Local model]"  # general answers from the on-device model (never leave the Mac)
 NOT_FROM_DOCS_LABEL = GENERAL_LABEL  # one label for every answer not backed by the documents

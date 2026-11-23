@@ -220,7 +220,7 @@ def test_personal_items_stay_local_and_never_call_a_model(tmp_path, clock):
 
     items = [EvalItem("tasks", "what are my tasks?", [], mode="personal"),
              EvalItem("remind", "remind me to stretch at 5pm", [], mode="personal"),
-             EvalItem("leaky", "explain how transformers work", [], mode="personal")]  # fmt: skip
+             EvalItem("leaky", "how do transformers work?", [], mode="personal")]  # fmt: skip
     gem, loc = Scripted("gemini", ["general"]), Scripted("local", ["general"])
     report = run_eval(items, {"gemini": gem, "local": loc}, clock, personal_factory=factory)
     by = {r["id"]: r for r in report["results"]}

@@ -87,7 +87,7 @@ def speakable(text: str) -> str:
     URLs, code blocks ("The code is on screen"), long inline code, table rows and heading
     marks. A Markdown link reads as its text; short inline code reads without backticks.
     """
-    text = re.sub(r"^\[(?:docs|general|personal)(?: -> general)?\]\s*", "", text.strip())
+    text = re.sub(r"^\[(?:docs|general|personal|explain)(?: -> general)?\]\s*", "", text.strip())
     text = plain_text(text)
     text = text.replace("[Local model] ", "From the local model. ")
     text = text.replace(GENERAL_LABEL, "General answer, not from your documents.")

@@ -184,13 +184,17 @@ class DocsGate:
 
 def answer_from_hits(question: str, hits: list[Hit], llm: LLMProvider, clock: Clock,
                      history: list[Message] | None = None,
-                     ctx: int = DEFAULT_CTX) -> LocalDocsAnswer:  # fmt: skip
+                     ctx: int = DEFAULT_CTX, style: str = "") -> LocalDocsAnswer:  # fmt: skip
     """One cited answer from passages Jarvis already retrieved. No tools. One citation correction
     and one claim correction at most; then made-up markers are stripped, and an answer whose
     codes, dates or numbers aren't in its cited passages becomes "I'm not sure"."""
     if not hits:
         return LocalDocsAnswer(NOT_FOUND, stop_reason="not_found")
-    system = f"{RAG_SYSTEM_PROMPT}\n\n{live_state(clock)}"
+    system = (
+        f"{RAG_SYSTEM_PROMPT}\n\n{style}\n\n{live_state(clock)}"
+        if style
+        else (f"{RAG_SYSTEM_PROMPT}\n\n{live_state(clock)}")
+    )
     fitted = fit_request(system, question, history or [], hits, ctx)  # half the window, at most
     hits = fitted.hits
     sources = [Citation.from_hit(n, h) for n, h in enumerate(hits, start=1)]

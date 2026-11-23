@@ -28,30 +28,45 @@ clear_history / `/new`).
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from jarvis.agent.executor import Confirm, ToolTrace, deny_all
 from jarvis.agent.loop import Agent
 from jarvis.clock import Clock
-from jarvis.llm.base import LLMProvider, Message
+from jarvis.llm.base import LLMProvider, Message, ProviderError
 from jarvis.personal import PersonalAssistant
-from jarvis.prompts import GENERAL_LABEL, GENERAL_SYSTEM_PROMPT, LOCAL_LABEL, NOT_FOUND
+from jarvis.prompts import (
+    EXPLAIN_NOT_IN_NOTES,
+    EXPLAIN_STYLE,
+    GENERAL_LABEL,
+    GENERAL_SYSTEM_PROMPT,
+    LOCAL_LABEL,
+    NOT_FOUND,
+)
 from jarvis.rag.citations import Citation, cited_numbers, strip_markers
-from jarvis.rag.privacy import DocsGate
+from jarvis.rag.privacy import DocsGate, answer_from_hits
 from jarvis.router import Classifier, Mode, Route, route
 from jarvis.sensitive import find_sensitive
 from jarvis.tools.base import ToolRegistry
 
 MAX_TURNS_KEPT = 6
+_EXPLAIN_PREFIX = re.compile(
+    r"^\s*(?:(?:hey\s+)?jarvis[,:]?\s+)?(?:please\s+|can you\s+|could you\s+)?explain\b\s*",
+    re.I,
+)
+_PRONOUN_ONLY = re.compile(r"(?:this|that|it|that again|this again)", re.I)
 MAX_HISTORY_CHARS = 6000
 
 
 def general_reply(llm: LLMProvider, clock: Clock, question: str,
-                  history: list[Message] | None = None) -> str:  # fmt: skip
+                  history: list[Message] | None = None, style: str = "") -> str:  # fmt: skip
     """One general-mode answer: no tools, no notes, no memory; labelled and never cited.
     Answers from the local model also carry LOCAL_LABEL."""
     system = f"{GENERAL_SYSTEM_PROMPT}\n\nToday is {clock.now():%A %d %B %Y}."
+    if style:
+        system += f"\n\n{style}"
     text = llm.chat(system, [*(history or []), Message("user", question)], []).text.strip()
     text = strip_markers(text, set(cited_numbers(text))).strip()
     label = (
@@ -158,6 +173,8 @@ class Assistant:
             return Reply(Mode.PERSONAL, p.text, r, trace=p.trace, stop_reason="personal")
         if r.mode is Mode.GENERAL:
             return Reply(Mode.GENERAL, self.general_answer(question), r, stop_reason="general")
+        if r.mode is Mode.EXPLAIN:
+            return self._explain(question, r)
 
         detail = ""
         if (gate := self.docs_gate) is not None:
@@ -204,3 +221,48 @@ class Assistant:
         text = res.text if res.stop_reason == "not_found" else f"{LOCAL_LABEL} {res.text}"
         return Reply(Mode.DOCS, text, r, res.citations, res.sources, [], res.stop_reason,
                      private=True, detail=detail)  # fmt: skip
+
+    # ---- explain mode -------------------------------------------------------------------------
+
+    def _explain_llm(self) -> LLMProvider:
+        """Explain mode is local: the docs gate's local model, or a local general model."""
+        if self.docs_gate is not None and self.docs_gate.local_llm is not None:
+            return self.docs_gate.local_llm
+        if getattr(self.general_llm, "name", "") in ("local", "fake"):
+            return self.general_llm
+        raise ProviderError(
+            "Explain mode uses the local model. Set JARVIS_DOCS_PROVIDER=auto (or "
+            "JARVIS_GENERAL_PROVIDER=local) and start it with `jarvis local start`."
+        )
+
+    def explain_topic(self, question: str) -> str:
+        """'explain this' / 'explain that' means the last thing we talked about."""
+        topic = _EXPLAIN_PREFIX.sub("", question).strip(" ?.!")
+        if (not topic or _PRONOUN_ONLY.fullmatch(topic)) and self.history:
+            last = self.history[-1]
+            return f"{last.question} (explain the answer: {last.answer[:600]})"
+        return topic or question
+
+    def _explain(self, question: str, r: Route) -> Reply:
+        """Short exam-style steps: from your notes (cited, cite- and claim-checked) when they
+        cover it, else from the local model, labelled. Never Gemini: no silent fallback."""
+        llm = self._explain_llm()
+        topic = self.explain_topic(question)
+        gate = self.docs_gate
+        try:
+            if gate is not None and (hits := gate.retrieve(topic)):
+                res = answer_from_hits(topic, hits, llm, self.clock,
+                                       self._history(Mode.DOCS, private_ok=True), ctx=gate.ctx,
+                                       style=EXPLAIN_STYLE)  # fmt: skip
+                if res.stop_reason == "answer":
+                    names = sorted({c.source for c in res.citations})
+                    return Reply(Mode.EXPLAIN, f"{LOCAL_LABEL} {res.text}", r, res.citations,
+                                 res.sources, [], "answer", private=True,
+                                 detail=f"explained from your notes ({', '.join(names)}) by the "
+                                 "local model")  # fmt: skip
+            text = general_reply(llm, self.clock, topic, self._history(Mode.GENERAL),
+                                 style=EXPLAIN_STYLE)  # fmt: skip
+        except ProviderError as exc:
+            raise ProviderError(f"Explain mode needs the local model: {exc}") from exc
+        return Reply(Mode.EXPLAIN, f"{EXPLAIN_NOT_IN_NOTES}\n{text}", r, stop_reason="general",
+                     detail="not covered by your notes; local model, no notes sent")  # fmt: skip

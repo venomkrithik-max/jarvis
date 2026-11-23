@@ -34,6 +34,7 @@ class Mode(StrEnum):
     DOCS = "docs"
     GENERAL = "general"
     PERSONAL = "personal"
+    EXPLAIN = "explain"  # short exam-style steps: your notes first, then the local model
 
 
 @dataclass(frozen=True)
@@ -71,6 +72,8 @@ _SMALL_TALK = re.compile(
     r"(?:\s+(?:jarvis|there|so much|a lot|again))?[\s!.?,]*$",
     re.I,
 )
+# "explain ...", "explain this", "jarvis, explain recursion like an exam answer"
+_EXPLAIN = re.compile(_LEAD + r"explain\b", re.I)
 _FILES = r"(?:notes|files|docs|documents|pdfs|papers|journal|vault|second\s+brain)"
 _DOCS = re.compile(
     rf"\b(?:in|from|according\s+to|based\s+on|search|check|look\s+(?:in|through)|across)\s+"
@@ -125,6 +128,8 @@ def route(question: str, *, classifier: Classifier | None = None, force: Mode | 
         return Route(Mode.PERSONAL, why, "rule")
     if _SMALL_TALK.match(question):
         return Route(Mode.GENERAL, "small talk", "rule")
+    if _EXPLAIN.match(question):
+        return Route(Mode.EXPLAIN, "explain request", "rule")
     if m := _DOCS.search(question):
         return Route(Mode.DOCS, f"refers to your files ({m.group(0)!r})", "rule")
     if m := _MY_SCHEDULE.search(question):
