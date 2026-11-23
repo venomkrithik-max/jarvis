@@ -97,7 +97,11 @@ def _cli_confirm(auto_yes: bool):
         if not sys.stdin.isatty():
             print(f"(skipped {call.name}: needs confirmation; rerun with --yes)")
             return False
-        reply = input(f"Allow {call.name}({json.dumps(call.arguments)})? [y/N] ")
+        try:
+            reply = input(f"Allow {call.name}({json.dumps(call.arguments)})? [y/N] ")
+        except (EOFError, KeyboardInterrupt):  # Ctrl-D / Ctrl-C at the prompt means no
+            print()
+            return False
         return reply.strip().lower() in {"y", "yes"}
 
     return confirm

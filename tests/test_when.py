@@ -27,6 +27,14 @@ NOW = datetime(2026, 11, 15, 10, 0, tzinfo=IST)
         ("to stretch at 8am", "stretch", "2026-11-16 08:00"),  # 8am already passed today
         ("to take medicine at 21:00", "take medicine", "2026-11-15 21:00"),
         ("day after tomorrow to pay rent", "pay rent", "2026-11-17 09:00"),
+        ("tonight at 8 PM to revise ML-II", "revise ML-II", "2026-11-15 20:00"),
+        ("tonight at 10:30pm to pack", "pack", "2026-11-15 22:30"),  # not the 20:00 default
+        ("to call home tonight at 9", "call home", "2026-11-15 21:00"),
+        (
+            "at 8pm to revise for tomorrow's tests",
+            "revise for tomorrow's tests",
+            "2026-11-15 20:00",
+        ),  # possessive is not the date
     ],
 )
 def test_parse_when(text, what, due):
@@ -41,3 +49,21 @@ def test_no_when_returns_none():
 
 def test_invalid_date_is_not_a_date():
     assert parse_when("to x on 2026-02-30", NOW)[1] is None
+
+
+# ---- the CLI y/N prompt -----------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("exc", [EOFError, KeyboardInterrupt])
+def test_cli_confirm_treats_ctrl_d_or_ctrl_c_as_no(monkeypatch, exc):
+    from types import SimpleNamespace
+
+    from jarvis import cli
+
+    def boom(prompt):
+        raise exc
+
+    monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: True, raising=False)
+    monkeypatch.setattr("builtins.input", boom)
+    call = SimpleNamespace(name="set_reminder", arguments={"text": "x"})
+    assert cli._cli_confirm(False)(call, None) is False

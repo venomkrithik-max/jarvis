@@ -28,7 +28,8 @@ _D_MON = re.compile(rf"\b(?:on\s+|by\s+)?(\d{{1,2}})(?:st|nd|rd|th)?\s+{_MON}(?:
                     re.I)  # fmt: skip
 _MON_D = re.compile(rf"\b(?:on\s+|by\s+)?{_MON}\s+(\d{{1,2}})(?:st|nd|rd|th)?(?:,?\s+(\d{{4}}))?\b",
                     re.I)  # fmt: skip
-_RELDAY = re.compile(r"\b(day\s+after\s+tomorrow|tomorrow|today|tonight)\b", re.I)
+# Not "tomorrow's tests": a possessive describes the task, not when to remind.
+_RELDAY = re.compile(r"\b(day\s+after\s+tomorrow|tomorrow|today|tonight)\b(?!['\u2019]s\b)", re.I)
 _IN = re.compile(r"\bin\s+(\d{1,3}|an?|one)\s+(minute|min|hour|hr|day|week)s?\b", re.I)
 _WEEKDAY = re.compile(r"\b(?:on\s+|next\s+|this\s+|coming\s+)?(" + "|".join(_DAYS) + r")\b", re.I)
 _TIME = re.compile(r"\b(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm|a\.m\.|p\.m\.)(?=\W|$)"
@@ -56,6 +57,7 @@ def parse_when(text: str, now: datetime) -> tuple[str, datetime | None]:
     day: date | None = None
     at: time | None = None
     exact: datetime | None = None
+    tonight = False
 
     def take(m: re.Match) -> None:
         spans.append(m.span())
@@ -75,8 +77,7 @@ def parse_when(text: str, now: datetime) -> tuple[str, datetime | None]:
         word = m[1].lower()
         offset = 2 if word.startswith("day") else 1 if word == "tomorrow" else 0
         day = today + timedelta(days=offset)
-        if word == "tonight":
-            at = time(20, 0)
+        tonight = word == "tonight"
         take(m)
     elif m := _IN.search(text):
         n = 1 if m[1].lower() in ("a", "an", "one") else int(m[1])
@@ -102,9 +103,13 @@ def parse_when(text: str, now: datetime) -> tuple[str, datetime | None]:
             hour, minute = int(m[4]), int(m[5])
         else:
             hour, minute = int(m[6]), 0
+        if tonight and not m[3] and hour < 12:
+            hour += 12  # "tonight at 9" is 21:00
         if hour < 24 and minute < 60:
             at = time(hour, minute)
             take(m)
+    if tonight and at is None:
+        at = time(20, 0)  # "tonight" alone
 
     rest = text
     for start, end in sorted(spans, reverse=True):
