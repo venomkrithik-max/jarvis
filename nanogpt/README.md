@@ -1,10 +1,56 @@
-# tinygpt (nanoGPT-style, CPU only)
+# tinygpt: a small GPT trained from scratch
 
-A small GPT you train from scratch on your own text, on the **CPU only**. The GPU is reserved
-for Veritas training, and `tinygpt/device.py` refuses anything but the CPU. A test also fails
-if any module mentions a GPU backend.
+A nanoGPT-style decoder-only transformer, written from scratch in PyTorch, with its own
+byte-level BPE tokenizer, data preparation, training loop (exact resume) and sampler. It's a
+learning project beside Jarvis; Jarvis doesn't use it to answer questions.
 
-This is Jarvis plan step 7. Jarvis doesn't use it yet (there is no `NanoGPTProvider`).
+## Result: TinyStories, 20,000 steps on the M4 GPU
+
+| | |
+|---|---|
+| Model | `small` preset: 6 layers, 6 heads, width 384, context 256, **12.3M parameters** (12,292,992) |
+| Tokenizer | own byte-level BPE, 4,096 tokens (trained on the 22.5 MB TinyStories validation file) |
+| Data | first 450 MiB of `TinyStoriesV2-GPT4-train.txt` (CDLA-Sharing-1.0): 575,820 stories, **105.4M train / 11.7M validation tokens** |
+| Training | batch 32 x 256 tokens, AdamW, lr 6e-4 -> 6e-5 cosine, 20,000 steps = 164M tokens (about 1.6 epochs) |
+| Hardware | MacBook Air M4, `--device mps`; about **3.3 h** of training (two runs: stopped near step 9,400, resumed from the step 9,000 checkpoint) |
+| **Final loss** | **train 1.418, validation 1.437** (step 20,000; 20 eval batches each) |
+| Checkpoint | 154 MB (model + optimizer state) |
+
+| Step | 0 | 500 | 1,000 | 5,000 | 10,000 | 15,000 | 20,000 |
+|---|---|---|---|---|---|---|---|
+| Train loss | 8.388 | 2.838 | 2.347 | 1.743 | 1.578 | 1.469 | 1.418 |
+| Val loss | 8.388 | 2.837 | 2.351 | 1.751 | 1.582 | 1.484 | 1.437 |
+
+![loss curve](docs/loss-tinystories-450m.png)
+
+(Step 0, loss 8.39, is off the chart's scale.) For comparison, the earlier CPU run (same model,
+the 5M-token validation file, 5,000 steps) ended at train 1.73 / val 1.92: it was starting to
+overfit. With 20x more data the train/val gap stays at about 0.02.
+
+Five samples (prompt "Once upon a time", seeds 1-5, temperature 0.8, top-k 50) are in
+[docs/samples-tinystories-450m.txt](docs/samples-tinystories-450m.txt). Seed 4, unedited:
+
+> Once upon a time, there was a gentle cat named Fluffy. Fluffy lived in a small house with a
+> little girl named Lily. They loved to play and have fun together. One day, Lily found a big,
+> soft ball on the floor. She wanted to play with it, but she knew it was not hers. [...]
+
+### Honest limits
+
+- **Names and roles drift.** In seed 2, two different girls are both "Sue"; in seed 3, "Amy"
+  becomes "Lily" near the end. Stories often contradict themselves (seed 4: Fluffy "didn't
+  listen", but Lily is the one who plays with the ball).
+- **No stop.** The model writes past the end of a story and starts another, because sampling
+  doesn't stop at the end-of-text token.
+- **Narrow.** It only knows the simple vocabulary of children's stories (TinyStories is
+  GPT-4-written text for young readers). It isn't a general language model.
+- **Loss is on its own tokenizer**, so 1.437 isn't comparable with numbers from models that
+  use other tokenizers. Evals use 20 random batches, so the last digit is noisy.
+- Still improving at step 20,000 (no plateau, no overfitting), so more steps would help.
+
+## Tests
+
+52 tests (`.venv/bin/python -m pytest -q`): tokenizer round trips, model shapes, exact resume,
+the opt-in GPU device, a short real GPU run that resumes and samples on the CPU, and more.
 
 ## Setup (separate venv)
 
@@ -12,7 +58,7 @@ This is Jarvis plan step 7. Jarvis doesn't use it yet (there is no `NanoGPTProvi
 cd nanogpt
 python3.11 -m venv .venv
 .venv/bin/pip install -r requirements.txt      # torch, numpy, pytest (~800 MB installed)
-.venv/bin/python -m pytest -q                  # 43 tests, a few seconds
+.venv/bin/python -m pytest -q                  # 52 tests, a few seconds
 ```
 
 ## Smoke run (no downloads, about a second)
@@ -35,7 +81,7 @@ samples. On an M4, validation loss falls from 5.78 (random guessing) to about 0.
 .venv/bin/python -m tinygpt.prepare --input data/raw/tinystories --out data/tinystories \
     --vocab-size 4096 --split-on "<|endoftext|>"          # ~40 s: 5.0M train / 0.56M val tokens
 .venv/bin/python -m tinygpt.train --data data/tinystories --out out/tinystories --preset small \
-    --max-iters 5000 --lr-decay-iters 5000 --threads 4    # ~25 min at ~0.3 s/step
+    --max-iters 5000 --lr-decay-iters 5000 --threads 4    # 38.6 min measured (0.46 s/step)
 .venv/bin/python -m tinygpt.sample --ckpt out/tinystories/ckpt.pt --prompt "Once upon a time" \
     --tokens 200 --seed 1
 ```
@@ -50,7 +96,7 @@ itself, and an unavailable GPU is an error, not a quiet switch. Checkpoints alwa
 tensors, so sampling stays on the CPU.
 
 The first 450 MiB of `TinyStoriesV2-GPT4-train.txt` (2.2 GB in full) is fetched with an HTTP
-range request, then cut at the last complete story (575,852 stories). It reuses the
+range request, then cut at the last complete story (575,820 stories after splitting). It reuses the
 tokenizer from the 22.5 MB run, so both checkpoints share one vocabulary:
 
 ```bash
@@ -82,10 +128,10 @@ curl -L -r 0-471859199 -o data/raw/tinystories-450m/part.txt \
 .venv/bin/python -m tinygpt.sample --ckpt out/notes/ckpt.pt --prompt "The " --tokens 200 --seed 1
 ```
 
-| Preset | Layers x width | Block | Params (4096 vocab) | CPU speed on M4 (batch 16, 4 threads) |
+| Preset | Layers x width | Block | Params (4096 vocab) | Speed on M4 (CPU: batch 16, 4 threads) |
 |---|---|---|---|---|
 | `smoke` | 2 x 64 | 64 | ~0.1M | thousands of steps/min |
-| `small` | 6 x 384 | 256 | ~12M | ~0.3 s/step |
+| `small` | 6 x 384 | 256 | 12.3M | 0.46 s/step (measured, 5,000 steps); GPU at batch 32: 0.54-0.62 s/step while sharing the GPU with other work |
 | `base` | 8 x 512 | 256 | ~27M | slower; measure first |
 
 All the training options are flags on `tinygpt.train`: `--batch-size`, `--lr`, `--min-lr`,
