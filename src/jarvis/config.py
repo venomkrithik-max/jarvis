@@ -65,6 +65,7 @@ class Settings:
     voice_engine: str = "macos"  # macos | kokoro (local neural voice; falls back to macos)
     kokoro_voice: str = "bm_george"
     orb_size: str = "default"  # companion orb: default | small
+    visuals: bool = True  # companion: chart / timeline / to-do panel after an answer
     morning_summary: bool = True
     general_provider: str = ""  # "" = same as llm_provider; e.g. "local" for general answers
     docs_provider: str = "gemini"  # gemini (main provider) | local | auto (see rag/privacy.py)
@@ -116,6 +117,7 @@ class Settings:
             voice_engine=_choice("JARVIS_VOICE_ENGINE", ("macos", "kokoro"), "macos"),
             kokoro_voice=env("JARVIS_KOKORO_VOICE", "bm_george").strip() or "bm_george",
             orb_size=_choice("JARVIS_ORB_SIZE", ("default", "small"), "default"),
+            visuals=env("JARVIS_VISUALS", "1").strip().lower() not in ("0", "false", "no", "off"),
             morning_summary=env("JARVIS_MORNING_SUMMARY", "1").strip().lower()
             not in ("0", "false", "no", "off"),
             general_provider=_choice("JARVIS_GENERAL_PROVIDER", ("", *PROVIDERS), ""),

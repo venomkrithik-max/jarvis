@@ -11,6 +11,7 @@ import subprocess
 import sys
 import time
 from datetime import timedelta
+from pathlib import Path
 
 from jarvis.clock import SystemClock
 from jarvis.config import Settings
@@ -374,6 +375,8 @@ def cmd_companion(args, settings: Settings) -> int:
         speaker=None if args.no_speak else WavSpeaker(render=_speech(settings)[1]),
         render=lambda reply: format_reply(reply, args.trace), speakable=speakable,
         explain=explain,
+        visualize=_visualizer(settings) if settings.visuals else None,
+        show_visual=lambda v: holder["controller"].showVisual(v),
     )  # fmt: skip
     controller = macos.make_controller(engine, orb, settings.orb_size)
     holder["controller"] = controller
@@ -445,6 +448,53 @@ def _compare_voices(settings: Settings, text: str) -> int:
         return 1
     print(f"2/2 Kokoro: {settings.kokoro_voice}")
     tts.play(*kokoro.render(text))
+    return 0
+
+
+def _visualizer(settings: Settings):
+    """(question, reply) -> Visual or None: cited notes, the reply's numbers, your to-dos."""
+    from jarvis.tools.reminders import ReminderStore
+    from jarvis.visuals import visual_for
+
+    def visualize(question, reply):
+        tasks = [e for e in _memory(settings).list() if e.kind == "task"]
+        reminders = ReminderStore(settings.reminders_path, SystemClock()).list()
+        return visual_for(question, reply, settings.notes_dir, tasks, reminders)
+
+    return visualize
+
+
+def cmd_show(args, settings: Settings) -> int:
+    """Draw a chart, timeline or to-do list to a PNG (local; nothing is opened or sent)."""
+    try:
+        from jarvis.companion.visual_view import render_png
+    except ImportError:
+        print("Drawing needs PyObjC: pip install -e '.[companion]'")
+        return 1
+    from jarvis.tools.reminders import ReminderStore
+    from jarvis.visuals import chart_from_text, timeline_from_text, todo_list
+
+    visual = None
+    if args.kind == "tasks":
+        tasks = [e for e in _memory(settings).list() if e.kind == "task"]
+        visual = todo_list(tasks, ReminderStore(settings.reminders_path, SystemClock()).list())
+    else:
+        if not args.source:
+            print(f"jarvis show {args.kind} needs a note (path in your notes folder) or text.")
+            return 2
+        source = " ".join(args.source)
+        path = (settings.notes_dir / source).resolve()
+        inside = path.is_relative_to(settings.notes_dir.resolve()) and path.is_file()
+        text = path.read_text(errors="replace") if inside else "\n".join(args.source)
+        title = path.stem.replace("-", " ") if inside else args.kind.title()
+        visual = (timeline_from_text(text, title) if args.kind == "timeline"
+                  else chart_from_text(text, title))  # fmt: skip
+    if visual is None:
+        print("No open tasks or reminders to show." if args.kind == "tasks"
+              else f"Nothing to draw as a {args.kind} there.")  # fmt: skip
+        return 1
+    out = Path(args.out) if args.out else settings.data_dir / "visuals" / f"{args.kind}.png"
+    print(f"Saved {render_png(visual, out)}")
     return 0
 
 
@@ -975,6 +1025,12 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("topic", nargs="+")
     p.add_argument("--trace", action="store_true", help="show where the answer came from")
     p.set_defaults(func=cmd_explain)
+
+    p = sub.add_parser("show", help="draw a timeline, chart or to-do list to a PNG")
+    p.add_argument("kind", choices=["timeline", "chart", "tasks"])
+    p.add_argument("source", nargs="*", help="a note in your notes folder, or text")
+    p.add_argument("--out", help="PNG path (default data/visuals/<kind>.png)")
+    p.set_defaults(func=cmd_show)
 
     p = sub.add_parser("voices", help="list macOS voices (JARVIS_VOICE picks one)")
     p.add_argument("--lang", default="en", help="language prefix, default en")

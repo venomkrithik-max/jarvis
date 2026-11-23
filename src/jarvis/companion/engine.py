@@ -66,6 +66,8 @@ class Engine:
         explain: Callable[[BaseException], str] = str,
         worker: Executor | None = None,
         clock: Callable[[], float] = time.monotonic,
+        visualize: Callable[[str, object], object] | None = None,
+        show_visual: Callable[[object], None] | None = None,
     ) -> None:
         self.orb, self.recorder, self.transcriber = orb, recorder, transcriber
         self.assistant, self.speaker, self.out = assistant, speaker, out
@@ -74,6 +76,7 @@ class Engine:
         self.explain = explain
         self.worker = worker or ThreadPoolExecutor(max_workers=1, thread_name_prefix="jarvis")
         self.clock = clock
+        self.visualize, self.show_visual = visualize, show_visual  # chart/timeline/to-do panel
         self._busy = threading.Lock()  # held while thinking/speaking
         self._listening = False
         self._listen_started = 0.0
@@ -161,6 +164,7 @@ class Engine:
                 return None
             shown = self.render(reply)
             self.out(shown)
+            self._visual(text, reply)
             if self.speaker is not None:
                 self._stop_speech.clear()
                 self.orb.set_state(SPEAKING)
@@ -171,6 +175,16 @@ class Engine:
                     return shown
             self.orb.set_state(IDLE)
             return shown
+
+    def _visual(self, question: str, reply) -> None:
+        if self.visualize is None or self.show_visual is None:
+            return
+        try:
+            visual = self.visualize(question, reply)
+        except Exception:  # a visual is a bonus; never let it break the answer
+            return
+        if visual is not None:
+            self.show_visual(visual)
 
     def _fail(self, exc: BaseException) -> None:
         self.out(f"Error: {self.explain(exc)}")

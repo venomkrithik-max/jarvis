@@ -162,6 +162,7 @@ class Controller(NSObject):
     def start(self):
         self.makeOrb()
         self.makeBox()
+        self.makeVisualPanel()
         self.installTap()
         timer = NSTimer.timerWithTimeInterval_target_selector_userInfo_repeats_(
             1.0 / FPS, self, "tick:", None, True
@@ -192,6 +193,53 @@ class Controller(NSObject):
         panel.setContentView_(view)
         panel.orderFrontRegardless()
         self.orbPanel, self.orbView = panel, view
+
+    @objc.python_method
+    def makeVisualPanel(self):
+        from jarvis.companion.visual_view import VisualView
+
+        panel = NSPanel.alloc().initWithContentRect_styleMask_backing_defer_(
+            NSMakeRect(0, 0, 420, 300),
+            NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel,
+            NSBackingStoreBuffered, False,
+        )  # fmt: skip
+        panel.setOpaque_(False)
+        panel.setBackgroundColor_(NSColor.clearColor())
+        panel.setLevel_(NSStatusWindowLevel)
+        panel.setIgnoresMouseEvents_(True)  # clicks pass through, like the orb
+        panel.setHasShadow_(True)
+        panel.setCollectionBehavior_(
+            NSWindowCollectionBehaviorCanJoinAllSpaces
+            | NSWindowCollectionBehaviorFullScreenAuxiliary
+        )
+        view = VisualView.alloc().initWithFrame_(NSMakeRect(0, 0, 420, 300))
+        panel.setContentView_(view)
+        self.visualPanel, self.visualView, self.visualUntil = panel, view, 0.0
+
+    @objc.python_method
+    def showVisual(self, visual, seconds: float = 25.0):
+        """Called from the worker thread: show a chart / timeline / to-do above the orb."""
+        from jarvis.companion.visual_view import size_for
+
+        def show():
+            w, h = size_for(visual)
+            vis = NSScreen.mainScreen().visibleFrame()
+            x = vis.origin.x + vis.size.width - w - MARGIN
+            y = vis.origin.y + MARGIN + self.size + 8
+            self.visualPanel.setFrame_display_(NSMakeRect(x, y, w, h), False)
+            self.visualView.setFrame_(NSMakeRect(0, 0, w, h))
+            self.visualView.visual = visual
+            self.visualView.setNeedsDisplay_(True)
+            self.visualPanel.orderFrontRegardless()
+            self.visualUntil = time.monotonic() + seconds
+
+        AppHelper.callAfter(show)
+
+    @objc.python_method
+    def hideVisual(self):
+        if getattr(self, "visualPanel", None) is not None:
+            self.visualPanel.orderOut_(None)
+            self.visualUntil = 0.0
 
     @objc.python_method
     def makeBox(self):
@@ -259,6 +307,8 @@ class Controller(NSObject):
     @objc.python_method
     def handle(self, events):
         for e in events:
+            if e in (g.TALK_START, g.TYPE_BOX, g.ESCAPE):
+                self.hideVisual()  # a new question (or Esc) clears the last visual
             if e == g.TALK_START:
                 self.engine.begin_listening()
             elif e == g.TALK_END:
@@ -273,6 +323,8 @@ class Controller(NSObject):
     def tick_(self, timer):
         now = time.monotonic()
         self.handle(self.detector.tick(now))
+        if getattr(self, "visualUntil", 0.0) and now > self.visualUntil:
+            self.hideVisual()
         state, level = self.orb.step(now)
         self.orbView.look = self.animator.frame(state, level, now - self.t0)
         self.orbView.setNeedsDisplay_(True)
