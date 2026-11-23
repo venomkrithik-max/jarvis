@@ -59,6 +59,16 @@ table below describes the default `JARVIS_DOCS_PROVIDER=gemini`, and the public-
   because those passages would go to Gemini too. Personal eval questions never reach any
   model.
 
+### Screen explain (off by default)
+
+`JARVIS_SCREEN_EXPLAIN=1` allows it; nothing happens otherwise. Only when you tap
+Control+Option+Command in the companion (or run `jarvis screen-explain`), Jarvis first checks
+that the **local** model can see images (no vision model: nothing is captured), then takes
+**one** screenshot of the main display into a private temp folder, reads it into memory and
+deletes the file, shows you that exact image and sends it **only if you confirm**, and only to
+the local model on this Mac. It is never sent to Gemini, never saved, never captured in the
+background. macOS asks for Screen Recording permission the first time.
+
 ### 2. Downloads (one time, or when you run a command)
 
 | When | From | What |

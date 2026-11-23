@@ -107,7 +107,9 @@ class LocalProvider:
              tools: list[ToolSpec] | None = None) -> LLMResponse:  # fmt: skip
         if tools:
             raise ProviderError(TEXT_ONLY)
-        payload = self._payload(system, messages)
+        return LLMResponse(text=self._complete(self._payload(system, messages)))
+
+    def _complete(self, payload: dict[str, Any]) -> str:
         endpoint = f"{self.url}/chat/completions"
         for attempt in range(self.max_retries + 1):
             try:
@@ -143,7 +145,32 @@ class LocalProvider:
         if not answer:
             raise ProviderError("The local model returned only its reasoning and no answer. "
                                 "Try again, or raise max_tokens.")  # fmt: skip
-        return LLMResponse(text=answer)
+        return answer
+
+    # ---- images (screen explain) ----------------------------------------------------------------
+
+    def sees_images(self) -> bool:
+        """True if the loaded model can take images (llama-server started with --mmproj).
+        Asks the server's /props; any failure means no."""
+        base = self.url[:-3] if self.url.endswith("/v1") else self.url
+        try:
+            resp = self._client.get(f"{base}/props", timeout=5.0)
+            mods = resp.json().get("modalities") or {} if resp.status_code == 200 else {}
+        except (httpx.HTTPError, ValueError, AttributeError):
+            return False
+        return bool(mods.get("vision"))
+
+    def chat_image(self, system: str, text: str, png: bytes) -> LLMResponse:
+        """One question about one image, to this machine's server only (the URL is loopback)."""
+        import base64
+
+        data = base64.b64encode(png).decode("ascii")
+        payload = self._payload(system, [])
+        payload["messages"].append({"role": "user", "content": [
+            {"type": "text", "text": text},
+            {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{data}"}},
+        ]})  # fmt: skip
+        return LLMResponse(text=self._complete(payload))
 
 
 def strip_thinking(text: str) -> str:

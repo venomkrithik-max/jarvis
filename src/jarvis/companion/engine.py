@@ -132,6 +132,31 @@ class Engine:
         self.orb.set_state(THINKING)
         return self.worker.submit(self._answer, text)
 
+    def run_screen(self, job: Callable[[], object]):
+        """Screen explain on the worker: `job` returns a screen.Result (it asks first)."""
+        if self.busy:
+            return None
+        self.orb.set_state(THINKING)
+        return self.worker.submit(self._screen, job)
+
+    def _screen(self, job) -> None:
+        with self._busy:
+            try:
+                result = job()
+            except Exception as exc:
+                self._fail(exc)
+                return
+            self.out(result.text)
+            if result.sent and self.speaker is not None:
+                self._stop_speech.clear()
+                self.orb.set_state(SPEAKING)
+                try:
+                    self.speaker.say(self.speakable(result.text), self.orb.feed, self._stop_speech)
+                except Exception as exc:
+                    self._fail(exc)
+                    return
+            self.orb.set_state(IDLE)
+
     def stop_speaking(self) -> None:
         self._stop_speech.set()
 

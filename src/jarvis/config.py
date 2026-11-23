@@ -66,6 +66,7 @@ class Settings:
     kokoro_voice: str = "bm_george"
     orb_size: str = "default"  # companion orb: default | small
     visuals: bool = True  # companion: chart / timeline / to-do panel after an answer
+    screen_explain: bool = False  # opt-in: one screenshot on request, confirmed, local model only
     morning_summary: bool = True
     general_provider: str = ""  # "" = same as llm_provider; e.g. "local" for general answers
     docs_provider: str = "gemini"  # gemini (main provider) | local | auto (see rag/privacy.py)
@@ -118,6 +119,8 @@ class Settings:
             kokoro_voice=env("JARVIS_KOKORO_VOICE", "bm_george").strip() or "bm_george",
             orb_size=_choice("JARVIS_ORB_SIZE", ("default", "small"), "default"),
             visuals=env("JARVIS_VISUALS", "1").strip().lower() not in ("0", "false", "no", "off"),
+            screen_explain=env("JARVIS_SCREEN_EXPLAIN", "0").strip().lower()
+            in ("1", "true", "yes", "on"),
             morning_summary=env("JARVIS_MORNING_SUMMARY", "1").strip().lower()
             not in ("0", "false", "no", "off"),
             general_provider=_choice("JARVIS_GENERAL_PROVIDER", ("", *PROVIDERS), ""),

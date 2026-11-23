@@ -149,6 +149,7 @@ class Controller(NSObject):
             return None
         self.engine, self.orb = engine, orb
         self.size = SIZES.get(size, SIZES["default"])
+        self.on_screen = None  # set by the CLI only when JARVIS_SCREEN_EXPLAIN=1
         self.animator = Animator()
         self.detector = g.GestureDetector()
         self.t0 = time.monotonic()
@@ -319,6 +320,8 @@ class Controller(NSObject):
                 self.openBox()
             elif e == g.ESCAPE:
                 self.engine.stop_speaking()
+            elif e == g.SCREEN and self.on_screen is not None:
+                self.on_screen()
 
     def tick_(self, timer):
         now = time.monotonic()
@@ -362,6 +365,21 @@ class Controller(NSObject):
     # ---- confirm dialogs (called from the worker thread) ---------------------------------------
 
     @objc.python_method
+    def confirm_image(self, png: bytes, timeout: float = 180.0) -> bool:
+        """Show exactly this screenshot and ask before it goes to the local model."""
+        done, answer = threading.Event(), [False]
+
+        def ask():
+            try:
+                self.activate()
+                answer[0] = ask_image(png)
+            finally:
+                done.set()
+
+        AppHelper.callAfter(ask)
+        return done.wait(timeout) and answer[0]
+
+    @objc.python_method
     def confirm(self, message: str, timeout: float = 120.0) -> bool:
         done, answer = threading.Event(), [False]
 
@@ -379,6 +397,27 @@ class Controller(NSObject):
 
         AppHelper.callAfter(ask)
         return done.wait(timeout) and answer[0]
+
+
+def ask_image(png: bytes) -> bool:
+    """A modal dialog with a preview of the screenshot: Send to local model / Cancel."""
+    from AppKit import NSData, NSImage, NSImageView
+
+    alert = NSAlert.alloc().init()
+    alert.setMessageText_("Send this screenshot to the local model?")
+    alert.setInformativeText_("Only this image, only to the model on this Mac. It isn't saved. "
+                              "Nothing is sent to Gemini.")  # fmt: skip
+    alert.addButtonWithTitle_("Cancel")  # first = default: Return never sends by accident
+    alert.addButtonWithTitle_("Send to local model")
+    image = NSImage.alloc().initWithData_(NSData.dataWithBytes_length_(png, len(png)))
+    if image is not None:
+        size = image.size()
+        scale = min(1.0, 460 / max(1.0, size.width), 300 / max(1.0, size.height))
+        view = NSImageView.alloc().initWithFrame_(
+            NSMakeRect(0, 0, size.width * scale, size.height * scale))  # fmt: skip
+        view.setImage_(image)
+        alert.setAccessoryView_(view)
+    return alert.runModal() == NSAlertFirstButtonReturn + 1
 
 
 def make_controller(engine, orb, size: str = "default") -> Controller:

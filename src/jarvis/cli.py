@@ -380,6 +380,13 @@ def cmd_companion(args, settings: Settings) -> int:
     )  # fmt: skip
     controller = macos.make_controller(engine, orb, settings.orb_size)
     holder["controller"] = controller
+    if settings.screen_explain:  # opt-in; still asks before anything is sent
+        from jarvis.llm.local import LocalProvider
+        from jarvis.screen import explain_screen
+
+        vision = LocalProvider.from_env()
+        controller.on_screen = lambda: engine.run_screen(lambda: explain_screen(
+            enabled=True, vision=vision, confirm=controller.confirm_image))  # fmt: skip
     show_morning_summary(settings)
     print("Jarvis companion is running. Hold Ctrl+Alt to talk, tap Option+Command to type, Esc "
           "stops speech. Ctrl-C here to quit.\nThe first time you talk, macOS asks for the "
@@ -496,6 +503,39 @@ def cmd_show(args, settings: Settings) -> int:
     out = Path(args.out) if args.out else settings.data_dir / "visuals" / f"{args.kind}.png"
     print(f"Saved {render_png(visual, out)}")
     return 0
+
+
+def cmd_screen_explain(args, settings: Settings) -> int:
+    """Opt-in: one screenshot after a short delay, previewed and confirmed, local model only."""
+    from jarvis.screen import OFF, explain_screen
+
+    if not settings.screen_explain:
+        print(OFF)
+        return 1
+    from jarvis.llm.local import LocalProvider
+
+    def confirm(png: bytes) -> bool:
+        try:
+            from jarvis.companion.macos import ask_image
+        except ImportError:  # no PyObjC: no preview, so describe it and ask in the terminal
+            reply = input(f"A screenshot ({len(png) // 1024} KB) was taken. Send it to the local "
+                          "model? [y/N] ")  # fmt: skip
+            return reply.strip().lower() in ("y", "yes")
+        return ask_image(png)
+
+    def capture() -> bytes:
+        from jarvis.screen import capture_png
+
+        if args.delay:
+            print(f"Capturing the main display in {args.delay} s; switch to what you want "
+                  "explained...")  # fmt: skip
+            time.sleep(args.delay)
+        return capture_png()
+
+    result = explain_screen(enabled=True, vision=LocalProvider.from_env(), capture=capture,
+                            confirm=confirm)  # fmt: skip
+    print(result.text)
+    return 0 if result.sent or "discarded" in result.text else 1
 
 
 def cmd_voice_setup(args, settings: Settings) -> int:
@@ -1033,6 +1073,12 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("topic", nargs="+")
     p.add_argument("--trace", action="store_true", help="show where the answer came from")
     p.set_defaults(func=cmd_explain)
+
+    p = sub.add_parser(
+        "screen-explain", help="opt-in: explain one screenshot with the local model (asks first)"
+    )
+    p.add_argument("--delay", type=int, default=3, help="seconds before the capture (default 3)")
+    p.set_defaults(func=cmd_screen_explain)
 
     p = sub.add_parser("guide", help="get started: check what's ready and what's missing")
     p.set_defaults(func=cmd_guide)
