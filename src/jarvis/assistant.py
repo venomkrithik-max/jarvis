@@ -28,6 +28,7 @@ clear_history / `/new`).
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from jarvis.agent.executor import Confirm, ToolTrace, deny_all
@@ -101,6 +102,7 @@ class Assistant:
         max_turns: int = 8,
         general_llm: LLMProvider | None = None,
         docs_gate: DocsGate | None = None,
+        subjects: Callable[[str], str | None] | None = None,
     ) -> None:
         self.llm = llm
         self.general_llm = general_llm or llm  # e.g. the local model for general answers
@@ -109,6 +111,7 @@ class Assistant:
         self.confirm = confirm
         self.classifier = classifier
         self.docs_gate = docs_gate
+        self.subjects = subjects  # close-match routing (only with a docs gate)
         self.agent = Agent(llm, docs_tools, clock, max_turns=max_turns, confirm=confirm)
         self.history: list[Turn] = []
 
@@ -148,7 +151,8 @@ class Assistant:
 
     def _ask(self, question: str, mode: Mode | None) -> Reply:
         previous = self.history[-1].mode if self.history else None
-        r = route(question, classifier=self.classifier, force=mode, previous=previous)
+        r = route(question, classifier=self.classifier, force=mode, previous=previous,
+                  subjects=self.subjects)  # fmt: skip
         if r.mode is Mode.PERSONAL:
             p = self.personal.handle(question, self.confirm)
             return Reply(Mode.PERSONAL, p.text, r, trace=p.trace, stop_reason="personal")
@@ -159,11 +163,14 @@ class Assistant:
         if (gate := self.docs_gate) is not None:
             hits = gate.retrieve(question)  # on this Mac, before any model call
             if not hits:
-                return Reply(Mode.DOCS, NOT_FOUND, r, stop_reason="not_found",
-                             detail="no passage close enough; no model was called")  # fmt: skip
+                reply = Reply(Mode.DOCS, NOT_FOUND, r, stop_reason="not_found",
+                              detail="no passage close enough; no model was called")  # fmt: skip
+                return self._close_match_fallback(question, reply)
             private = gate.private_hits(hits)
             if gate.mode == "local" or private:
-                return self._local_docs(question, hits, private, r)
+                return self._close_match_fallback(
+                    question, self._local_docs(question, hits, private, r)
+                )
             detail = f"all {len(hits)} passages public; main provider, public-only search"
         res = self.agent.run(question, history=self._history(Mode.DOCS))
         reply = Reply(Mode.DOCS, res.text, r, res.citations, res.sources, res.trace,
@@ -171,6 +178,15 @@ class Assistant:
         reply.detail = detail
         if res.stop_reason != "not_found":
             return reply  # cited, unverified (with sources), or ungrounded (already labelled)
+        reply.text = f"{NOT_FOUND}\n\n{self.general_answer(question)}"
+        reply.fallback = True
+        return reply
+
+    def _close_match_fallback(self, question: str, reply: Reply) -> Reply:
+        """A close-match question never asked about the notes explicitly: if they don't answer
+        it, add the usual labelled general answer (question only, no notes)."""
+        if reply.stop_reason != "not_found" or reply.route.stage != "close-match":
+            return reply
         reply.text = f"{NOT_FOUND}\n\n{self.general_answer(question)}"
         reply.fallback = True
         return reply

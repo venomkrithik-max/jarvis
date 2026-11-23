@@ -165,9 +165,14 @@ def build_assistant(settings: Settings, confirm):
     classifier = llm_classifier(llm) if settings.llm_provider != "fake" else None
     if gate is not None and general == "local":  # keep even the question text on this Mac
         classifier = llm_classifier(general_llm or llm)
+    subjects = None
+    if gate is not None:  # private notes stay local, so naming a subject may route to docs
+        from jarvis.rag.subjects import NoteSubjects
+
+        subjects = NoteSubjects.from_chunks(store.all_chunks()).match
     return Assistant(llm, tools, personal, clock, confirm=confirm, general_llm=general_llm,
                      classifier=classifier, max_turns=settings.max_turns,
-                     docs_gate=gate)  # fmt: skip
+                     docs_gate=gate, subjects=subjects)  # fmt: skip
 
 
 def _docs_gate(settings: Settings, store, clock):

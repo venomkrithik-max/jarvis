@@ -8,7 +8,9 @@ Stage 1 is pure rules (free, deterministic, unit-tested):
     about", "search my documents for"), or to their own tests, exams, timetable or classes
     ("when is my ML-II test?", "what tests do I have on Wednesday?");
 Then, within a chat session, a short follow-up ("why?", "what about the late fee?", "explain
-that") keeps the previous turn's mode. Stage 2, for anything left, is an optional classifier
+that") keeps the previous turn's mode. Then, with private notes kept local, a question that
+names a subject or code from your notes and asks for a detail ("code for Big Data Analytics")
+goes to docs (close-match, rag/subjects.py). Stage 2, for anything left, is an optional classifier
 (e.g. the LLM) that may pick docs or general only. If it's missing or fails, the default is
 general.
 
@@ -115,7 +117,8 @@ def personal_intent(question: str) -> str | None:
 
 
 def route(question: str, *, classifier: Classifier | None = None, force: Mode | None = None,
-          previous: Mode | None = None) -> Route:  # fmt: skip
+          previous: Mode | None = None,
+          subjects: Callable[[str], str | None] | None = None) -> Route:  # fmt: skip
     if force is not None:
         return Route(force, f"mode forced to {force}", "forced")
     if why := personal_intent(question):
@@ -128,6 +131,8 @@ def route(question: str, *, classifier: Classifier | None = None, force: Mode | 
         return Route(Mode.DOCS, f"your own schedule ({m.group(0)!r})", "rule")
     if previous in (Mode.DOCS, Mode.GENERAL) and is_follow_up(question):
         return Route(previous, f"follow-up to the previous {previous} answer", "follow-up")
+    if subjects is not None and (name := subjects(question)):  # rag/subjects.py
+        return Route(Mode.DOCS, f"names {name!r} from your notes", "close-match")
     if classifier is not None:
         try:
             picked = classifier(question)
