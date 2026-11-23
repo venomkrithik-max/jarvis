@@ -29,6 +29,8 @@ from AppKit import (
     NSBezierPath,
     NSColor,
     NSFont,
+    NSGradient,
+    NSMakePoint,
     NSMakeRect,
     NSPanel,
     NSRunLoop,
@@ -47,14 +49,14 @@ from AppKit import (
     NSWindowStyleMaskNonactivatingPanel,
     NSWindowStyleMaskTitled,
     NSWorkspace,
+    NSZeroPoint,
 )
 from Foundation import NSObject
 from PyObjCTools import AppHelper
 
 from jarvis.companion import gestures as g
-from jarvis.companion.state import COLOURS, core_scale, rings
+from jarvis.companion.state import SIZES, Animator
 
-ORB_SIZE = 110
 MARGIN = 24
 ESC_KEYCODE = 53
 FPS = 30
@@ -74,37 +76,60 @@ def _colour(rgb, alpha):
     return NSColor.colorWithCalibratedRed_green_blue_alpha_(rgb[0], rgb[1], rgb[2], alpha)
 
 
+def _circle(cx, cy, r):
+    return NSBezierPath.bezierPathWithOvalInRect_(NSMakeRect(cx - r, cy - r, 2 * r, 2 * r))
+
+
+def _mix(rgb, other, t):
+    return tuple(a + (b - a) * t for a, b in zip(rgb, other, strict=True))
+
+
 class OrbView(NSView):
+    """Paints a Look (state.py): halo, voice ripples, then the lit sphere. Our own design."""
+
     def initWithFrame_(self, frame):
         self = objc.super(OrbView, self).initWithFrame_(frame)
         if self is not None:
-            self.frame_state = ("idle", 0.0, 0.0)  # (state, level, t)
+            self.look = None
         return self
 
     def isOpaque(self):
         return False
 
     def drawRect_(self, rect):
-        state, level, t = self.frame_state
+        look = self.look
+        if look is None:
+            return
         b = self.bounds()
+        half = min(b.size.width, b.size.height) / 2
         cx, cy = b.size.width / 2, b.size.height / 2
-        base = min(b.size.width, b.size.height) * 0.2
-        rgb = COLOURS[state]
-        for ring in rings(state, level, t, base):
-            r = ring.radius
-            path = NSBezierPath.bezierPathWithOvalInRect_(NSMakeRect(cx - r, cy - r, 2 * r, 2 * r))
-            path.setLineWidth_(2.0)
-            _colour(rgb, ring.alpha).setStroke()
+        rgb = look.rgb
+        # soft halo: the state colour fading to nothing
+        a = look.halo_alpha  # a soft falloff: several stops, no visible edge
+        halo = NSGradient.alloc().initWithColors_(
+            [_colour(rgb, a), _colour(rgb, a * 0.6), _colour(rgb, a * 0.3), _colour(rgb, a * 0.1),
+             _colour(rgb, 0.0)]
+        )  # fmt: skip
+        halo.drawInBezierPath_relativeCenterPosition_(_circle(cx, cy, look.halo * half),
+                                                      NSZeroPoint)  # fmt: skip
+        # ripples that follow the voice
+        for ring in look.ripples:
+            path = _circle(cx, cy, ring.radius * half)
+            path.setLineWidth_(max(1.0, half / 40))
+            _colour(_mix(rgb, (1, 1, 1), 0.25), ring.alpha).setStroke()
             path.stroke()
-        r = base * core_scale(state, level)
-        alpha = 0.55 if state == "idle" else 0.9
-        _colour(rgb, alpha).setFill()
-        NSBezierPath.bezierPathWithOvalInRect_(NSMakeRect(cx - r, cy - r, 2 * r, 2 * r)).fill()
-        h = r * 0.45  # a soft highlight, our own simple look
-        _colour((1, 1, 1), 0.22).setFill()
-        NSBezierPath.bezierPathWithOvalInRect_(
-            NSMakeRect(cx - h * 0.9, cy + r * 0.15, h * 1.2, h * 0.8)
-        ).fill()
+        # the sphere: lit from the top left, deeper colour at the rim
+        r = look.core * half
+        lit = _mix(rgb, (1, 1, 1), 0.35 + 0.45 * look.glow)
+        deep = _mix(rgb, (0.02, 0.04, 0.08), 0.45 - 0.25 * look.glow)
+        sphere = NSGradient.alloc().initWithColors_(
+            [_colour(lit, 0.98), _colour(rgb, 0.95), _colour(deep, 0.95)]
+        )
+        sphere.drawInBezierPath_relativeCenterPosition_(_circle(cx, cy, r), NSMakePoint(-0.35, 0.4))
+        rim = _circle(cx, cy, r)
+        rim.setLineWidth_(max(0.8, half / 70))
+        _colour(_mix(rgb, (1, 1, 1), 0.5), 0.25 + 0.3 * look.glow).setStroke()
+        rim.stroke()
 
 
 class TypePanel(NSPanel):
@@ -118,11 +143,13 @@ class TypePanel(NSPanel):
 class Controller(NSObject):
     """Owns the windows, the key tap and the 30 fps timer."""
 
-    def initWithEngine_orb_(self, engine, orb):
+    def initWithEngine_orb_size_(self, engine, orb, size):
         self = objc.super(Controller, self).init()
         if self is None:
             return None
         self.engine, self.orb = engine, orb
+        self.size = SIZES.get(size, SIZES["default"])
+        self.animator = Animator()
         self.detector = g.GestureDetector()
         self.t0 = time.monotonic()
         self.previous_app = None
@@ -145,10 +172,10 @@ class Controller(NSObject):
     @objc.python_method
     def makeOrb(self):
         vis = NSScreen.mainScreen().visibleFrame()
-        x = vis.origin.x + vis.size.width - ORB_SIZE - MARGIN
+        x = vis.origin.x + vis.size.width - self.size - MARGIN
         y = vis.origin.y + MARGIN
         panel = NSPanel.alloc().initWithContentRect_styleMask_backing_defer_(
-            NSMakeRect(x, y, ORB_SIZE, ORB_SIZE),
+            NSMakeRect(x, y, self.size, self.size),
             NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel,
             NSBackingStoreBuffered, False,
         )  # fmt: skip
@@ -161,7 +188,7 @@ class Controller(NSObject):
             NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorStationary
             | NSWindowCollectionBehaviorFullScreenAuxiliary | NSWindowCollectionBehaviorIgnoresCycle
         )  # fmt: skip
-        view = OrbView.alloc().initWithFrame_(NSMakeRect(0, 0, ORB_SIZE, ORB_SIZE))
+        view = OrbView.alloc().initWithFrame_(NSMakeRect(0, 0, self.size, self.size))
         panel.setContentView_(view)
         panel.orderFrontRegardless()
         self.orbPanel, self.orbView = panel, view
@@ -247,7 +274,7 @@ class Controller(NSObject):
         now = time.monotonic()
         self.handle(self.detector.tick(now))
         state, level = self.orb.step(now)
-        self.orbView.frame_state = (state, level, now - self.t0)
+        self.orbView.look = self.animator.frame(state, level, now - self.t0)
         self.orbView.setNeedsDisplay_(True)
 
     # ---- typed box ---------------------------------------------------------------------------
@@ -302,11 +329,11 @@ class Controller(NSObject):
         return done.wait(timeout) and answer[0]
 
 
-def make_controller(engine, orb) -> Controller:
+def make_controller(engine, orb, size: str = "default") -> Controller:
     """The controller without starting the event loop (wiring the confirm callback first)."""
     app = NSApplication.sharedApplication()
     app.setActivationPolicy_(NSApplicationActivationPolicyAccessory)
-    return Controller.alloc().initWithEngine_orb_(engine, orb)
+    return Controller.alloc().initWithEngine_orb_size_(engine, orb, size)
 
 
 def run_controller(controller: Controller) -> None:

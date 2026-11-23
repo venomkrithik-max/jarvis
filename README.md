@@ -199,9 +199,11 @@ jarvis companion                # Ctrl-C in this terminal to quit; --no-speak, -
 - **Hold Ctrl+Alt** (alone) to talk, let go to send. Any other key while holding cancels, so
   your Ctrl+Alt shortcuts still work. **Tap Option+Command** for a small typed box (Enter
   sends, Esc closes). **Esc** stops Jarvis speaking.
-- A small orb sits bottom-right, always on top. Clicks pass through it and it never takes
-  focus. It's dim when idle, blue while listening, amber while thinking, green while speaking,
-  red briefly on an error, and ripples with your voice and Jarvis's.
+- A glowing sphere with a soft halo sits bottom-right, always on top. Clicks pass through it
+  and it never takes focus. It eases between states: soft grey when idle, blue while
+  listening, a gentle amber pulse while thinking, green while speaking, red briefly on an
+  error. While you or Jarvis speak, the halo swells and ripples travel further the louder the
+  voice. `JARVIS_ORB_SIZE=small` makes it 72 points instead of 120.
 - Replies print in the terminal and are spoken. Saves ask in a dialog (Save / Don't save).
 - Same rules as `jarvis chat`: private notes stay on this Mac, nothing is remembered unless
   you confirm it, no silent switch to Gemini. It never clicks or types in other apps.

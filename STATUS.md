@@ -318,6 +318,17 @@ This was the first real-API run of the Gemini adapter (only mocks before). `.env
   with the real key tap and microphone (needs your Input Monitoring OK).
 - 764 tests pass.
 
+### Voice choice and the orb restyle
+- `JARVIS_VOICE` (default Daniel) for `jarvis voice` and `jarvis companion`; `jarvis voices`
+  lists English voices by quality. On this Mac every voice is Compact, Eloquence or Classic:
+  **no Enhanced or Premium voices are installed** (free from Apple, Manage Voices). Proposal
+  for a local neural voice (Kokoro or Piper) given; nothing downloaded.
+- Orb: glowing sphere with a soft halo, eased state changes (0.28 s), loudness-driven halo and
+  ripples (kept inside the panel), `JARVIS_ORB_SIZE=default|small` (120 / 72 pt).
+  Rendered offscreen for review; live window run at Small: click-through. 778 tests pass.
+- tinygpt: the run was stopped when a session ended at ~step 9,400; resumed from the step
+  9,000 checkpoint (val 1.61), detached with nohup so it survives the session.
+
 ## Known limits
 
 - The offline fake provider has no general knowledge, and without a classifier only explicit

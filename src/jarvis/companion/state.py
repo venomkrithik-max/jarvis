@@ -75,23 +75,70 @@ class OrbModel:
             return self.state, self.level
 
 
-def rings(state: str, level: float, t: float, base: float) -> list[Ring]:
-    """Ripple rings around a core of radius `base` (points) at time t (seconds)."""
-    if state in (LISTENING, SPEAKING):
-        out = []
-        for i in range(3):
-            phase = (t * 1.2 + i / 3) % 1.0
-            out.append(
-                Ring(base * (1 + phase * (0.25 + 0.9 * level)), (1 - phase) * (0.15 + 0.6 * level))
-            )
-        return out
-    if state == THINKING:
-        pulse = 0.5 + 0.5 * math.sin(t * 3.0)
-        return [Ring(base * (1.08 + 0.12 * pulse), 0.25 + 0.25 * pulse)]
-    if state == ERROR:
-        return [Ring(base * 1.15, 0.6)]
-    return []
+# ---- the look: a glowing sphere with a soft halo -------------------------------------------
+# Our own design, drawn with plain gradients. Everything is a fraction of the orb's half-width,
+# so the Default and Small sizes are the same picture at two scales.
+
+SIZES = {"default": 120, "small": 72}  # points (the panel is square)
+EASE_SECONDS = 0.28  # time constant for blending between states
+
+# Per state: (core radius, core glow, halo radius, halo alpha, voice-driven ripple weight).
+_TARGETS = {
+    IDLE: (0.34, 0.45, 0.58, 0.16, 0.0),
+    LISTENING: (0.36, 0.85, 0.66, 0.30, 1.0),
+    THINKING: (0.35, 0.72, 0.62, 0.26, 0.0),
+    SPEAKING: (0.36, 0.90, 0.64, 0.30, 1.0),
+    ERROR: (0.34, 0.95, 0.62, 0.40, 0.0),
+}
 
 
-def core_scale(state: str, level: float) -> float:
-    return 1.0 + (0.18 * level if state in (LISTENING, SPEAKING) else 0.0)
+@dataclass
+class Look:
+    rgb: tuple[float, float, float]
+    core: float  # sphere radius / half-width
+    glow: float  # 0..1: how bright the sphere's lit side is
+    halo: float  # halo radius / half-width
+    halo_alpha: float
+    ripples: list[Ring]  # radius / half-width, alpha
+
+
+class Animator:
+    """Eases colour and shape between states, frame by frame (exponential smoothing)."""
+
+    def __init__(self, ease: float = EASE_SECONDS) -> None:
+        self.ease = ease
+        self.rgb = COLOURS[IDLE]
+        self.params = list(_TARGETS[IDLE])
+        self.last: float | None = None
+
+    def frame(self, state: str, level: float, t: float) -> Look:
+        dt = 0.0 if self.last is None else max(0.0, min(0.2, t - self.last))
+        self.last = t
+        k = 1.0 - math.exp(-dt / self.ease) if dt else 0.0
+        core, glow, halo, halo_a, voice = _TARGETS[state]
+        breath = math.sin(t * 1.3)  # slow idle breathing
+        if state == IDLE:
+            halo_a += 0.04 * breath
+        elif state == THINKING:  # a gentle, slightly faster pulse
+            pulse = math.sin(t * 2.6)
+            glow += 0.15 * pulse
+            halo += 0.04 * pulse
+            halo_a += 0.10 * pulse
+        elif state in (LISTENING, SPEAKING):  # loudness swells the sphere and the halo
+            core += 0.08 * level
+            halo += 0.28 * level
+            halo_a += 0.32 * level
+        target = (core, glow, halo, halo_a, voice)
+        self.params = [p + (q - p) * k for p, q in zip(self.params, target, strict=True)]
+        goal = COLOURS[state]
+        self.rgb = tuple(c + (g - c) * k for c, g in zip(self.rgb, goal, strict=True))
+        core, glow, halo, halo_a, voice = self.params
+        ripples = []
+        if voice > 0.02:
+            reach = min(0.12 + 0.5 * level, 0.96 - core)  # louder: further, inside the panel
+            for i in range(3):
+                phase = (t * (0.7 + 0.8 * level) + i / 3) % 1.0
+                alpha = (1 - phase) * (0.08 + 0.5 * level) * voice
+                ripples.append(Ring(core + phase * reach, alpha))
+        return Look(self.rgb, core, max(0.0, min(1.0, glow)), halo,
+                    max(0.0, min(1.0, halo_a)), ripples)  # fmt: skip

@@ -362,7 +362,7 @@ def cmd_companion(args, settings: Settings) -> int:
         render=lambda reply: format_reply(reply, args.trace), speakable=speakable,
         explain=explain,
     )  # fmt: skip
-    controller = macos.make_controller(engine, orb)
+    controller = macos.make_controller(engine, orb, settings.orb_size)
     holder["controller"] = controller
     show_morning_summary(settings)
     print("Jarvis companion is running. Hold Ctrl+Alt to talk, tap Option+Command to type, Esc "

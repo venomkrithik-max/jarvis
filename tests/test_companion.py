@@ -15,11 +15,12 @@ from jarvis.companion.state import (
     ERROR,
     IDLE,
     LISTENING,
+    SIZES,
     SPEAKING,
     THINKING,
+    Animator,
     OrbModel,
     level_from_rms,
-    rings,
 )
 from jarvis.llm.base import ProviderError
 
@@ -113,11 +114,64 @@ def test_error_flash_returns_to_idle():
         orb.set_state("dancing")
 
 
-def test_rings_follow_the_voice_and_vanish_when_idle():
-    quiet = rings(SPEAKING, 0.0, 0.3, 20)
-    loud = rings(SPEAKING, 1.0, 0.3, 20)
-    assert len(loud) == 3 and max(r.radius for r in loud) > max(r.radius for r in quiet)
-    assert rings(IDLE, 1.0, 0.3, 20) == [] and len(rings(THINKING, 0, 0.3, 20)) == 1
+def settle(anim, state, level=0.0, start=0.0, seconds=2.0):
+    """Run frames at 30 fps; returns the last Look."""
+    look, t = None, start
+    while t < start + seconds:
+        look = anim.frame(state, level, t)
+        t += 1 / 30
+    return look
+
+
+def test_states_blend_instead_of_jumping():
+    from jarvis.companion.state import COLOURS
+
+    anim = Animator()
+    settle(anim, IDLE)
+    first = anim.frame(LISTENING, 0.0, 2.0 + 1 / 30)  # one frame after the change
+    assert first.rgb != COLOURS[LISTENING] and first.rgb != COLOURS[IDLE]  # in between
+    later = settle(anim, LISTENING, start=2.1)
+    assert all(abs(a - b) < 0.01 for a, b in zip(later.rgb, COLOURS[LISTENING], strict=True))
+
+
+def test_louder_voice_means_bigger_halo_and_further_ripples():
+    quiet = settle(Animator(), SPEAKING, 0.0)
+    loud = settle(Animator(), SPEAKING, 1.0)
+    assert loud.halo > quiet.halo and loud.halo_alpha > quiet.halo_alpha and loud.core > quiet.core
+    assert max(r.radius for r in loud.ripples) > max(r.radius for r in quiet.ripples)
+    assert max(r.alpha for r in loud.ripples) > max(r.alpha for r in quiet.ripples)
+
+
+def test_ripples_only_for_voice_states_and_fade_out_smoothly():
+    anim = Animator()
+    assert settle(anim, IDLE).ripples == [] and settle(anim, THINKING, start=3).ripples == []
+    settle(anim, SPEAKING, 0.8, start=6)
+    fading = anim.frame(IDLE, 0.0, 8.0 + 1 / 30)
+    assert fading.ripples and max(r.alpha for r in fading.ripples) > 0  # not cut off
+    assert settle(anim, IDLE, start=8.1).ripples == []
+
+
+def test_thinking_breathes():
+    anim = Animator()
+    settle(anim, THINKING)
+    glows = [anim.frame(THINKING, 0.0, 2.0 + i / 10).glow for i in range(25)]
+    assert max(glows) - min(glows) > 0.05
+
+
+def test_look_stays_inside_the_panel_at_full_volume():
+    look = settle(Animator(), SPEAKING, 1.0)
+    assert look.halo <= 1.0 and all(r.radius <= 1.0 for r in look.ripples) and 0 <= look.glow <= 1
+
+
+def test_sizes_and_setting(monkeypatch):
+    from jarvis.config import Settings
+
+    assert SIZES["small"] < SIZES["default"]
+    monkeypatch.setenv("JARVIS_ORB_SIZE", "small")
+    assert Settings.from_env().orb_size == "small"
+    monkeypatch.setenv("JARVIS_ORB_SIZE", "huge")
+    with pytest.raises(ValueError):
+        Settings.from_env()
 
 
 # ---- the engine -------------------------------------------------------------------------------
