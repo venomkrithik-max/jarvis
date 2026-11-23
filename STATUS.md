@@ -329,6 +329,19 @@ This was the first real-API run of the Gemini adapter (only mocks before). `.env
 - tinygpt: the run was stopped when a session ended at ~step 9,400; resumed from the step
   9,000 checkpoint (val 1.61), detached with nohup so it survives the session.
 
+## Session 10 (2026-11-23): Roamies-inspired features (ideas only, our own code)
+
+1. **Explain mode** (`c3aec14`): "explain ..." / `jarvis explain`: exam-style steps, notes
+   first (local, cited, checked), else the local model labelled; never Gemini. Real run: BDA
+   timing explained from the timetable [2]; recursion from the local model.
+2. **Visual answers** (`49fbaa1`): timeline / chart / to-do drawn with AppKit, a click-through
+   panel above the orb, `jarvis show` -> PNG. Previews in docs/images (sample data); a preview
+   of the real timetable is only in data/visuals/ (gitignored).
+3. **First-run guide** (`1282c1c`): `jarvis guide` / bare `jarvis`. On this Mac: 8 of 8 ready.
+4. **Screen explain** (`bc3c6b5`): opt-in, checks for a local vision model first (none loaded
+   now: "unavailable", nothing captured), one screenshot, preview + confirm, local only.
+- 826 tests pass. Not done: a local vision model (needs a download you approve).
+
 ## Known limits
 
 - The offline fake provider has no general knowledge, and without a classifier only explicit

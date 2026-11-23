@@ -9,6 +9,16 @@ Gemini. Progress and plans are in [STATUS.md](STATUS.md), the design in
 Jarvis itself runs on the CPU (embeddings, speech-to-text). Only the optional local model
 (llama.cpp) uses the GPU, and `-ngl 0` keeps that on the CPU too.
 
+## Get started
+
+```bash
+jarvis guide      # (or just `jarvis`) checks the key, local model, notes, voice and companion
+```
+
+It lists each step as ready, missing or optional, and names the one command that fixes each
+missing step. It only looks: nothing is downloaded, started or asked for, and keys are shown
+as "set" or "not set", never their value.
+
 ## Setup
 
 Requires Python 3.11+ (uses Homebrew's `python3.11`).
@@ -229,6 +239,64 @@ jarvis companion                # Ctrl-C in this terminal to quit; --no-speak, -
     Terminal, run it again. The listener is listen-only: it sees modifier keys and "a key went
     down" (and whether it was Esc), never which character.
   - **Microphone**, the first time you hold Ctrl+Alt (already on if `jarvis voice` worked).
+
+### Explain anything
+
+```bash
+jarvis explain recursion
+jarvis explain my Big Data Analytics test timing
+```
+
+Or say or type "explain ..." in `jarvis chat`, `jarvis voice` or the companion ("explain this"
+means the last thing you talked about). Jarvis answers in short exam-style steps: a one-line
+summary, 3 to 6 numbered steps, then "Key point:". **Your notes first**, searched on this Mac
+and answered by the local model with citations (cite- and claim-checked). If your notes don't
+cover it, the local model explains from general knowledge, labelled as such, with no notes
+sent. It never uses Gemini; without a local model it says so.
+
+### Visual answers
+
+After an answer, the companion can show a small panel above the orb (clicks pass through it;
+it hides after 25 s, on a new question or Esc): a **timeline** when you ask about your
+schedule and the answer cites a note with dated slots (like an exam timetable), a **chart**
+when the answer or the cited note lists several numbers, and a **to-do list** when you ask
+about your tasks. Drawn with Jarvis's own code; the data never leaves the Mac.
+
+```bash
+jarvis show timeline improvement-test-timetable.md    # -> data/visuals/timeline.png
+jarvis show chart "train loss: 1.73" "val loss: 1.92"
+jarvis show tasks
+```
+
+| Timeline | Chart | To-do |
+|---|---|---|
+| ![timeline](docs/images/visual-timeline.png) | ![chart](docs/images/visual-chart.png) | ![to-do](docs/images/visual-list.png) |
+
+(Previews use sample data.) `JARVIS_VISUALS=0` turns the panel off. The orb's states:
+![orb states](docs/images/orb-states.png)
+
+### Screen explain (opt-in, off by default)
+
+With `JARVIS_SCREEN_EXPLAIN=1`, tap **Control+Option+Command** in the companion (or run
+`jarvis screen-explain`, which waits 3 s so you can switch windows). Jarvis checks that the
+**local** model can see images (llama-server started with a vision model and its `--mmproj`
+file); if not, it says screen explain is unavailable and captures nothing. Otherwise it takes
+**one** screenshot of the main display, shows it to you, and sends it to the local model only
+if you press "Send to local model" (Cancel is the default). The file is deleted at once,
+nothing is saved, nothing goes to Gemini, and there is no background capture. macOS asks for
+Screen Recording permission the first time.
+
+### What's off by default
+
+| Feature | Default | Turn on |
+|---|---|---|
+| Screen explain (sees your screen) | **off** | `JARVIS_SCREEN_EXPLAIN=1`; still asks before each send |
+| Sending private notes to Gemini | **never** with `JARVIS_DOCS_PROVIDER=auto` | mark a note `public: true` |
+| Saving notes, tasks, reminders | asks y/N (a dialog in the companion) | each time |
+| Opening apps, running commands, clicking or typing in other apps | **not available** | (no such tools) |
+| Companion key listener | only while `jarvis companion` runs; listen-only | Input Monitoring permission |
+| Visual panel | on (local drawing only) | `JARVIS_VISUALS=0` to hide |
+| Kokoro voice | off (macOS voice) | `JARVIS_VOICE_ENGINE=kokoro` |
 
 ## LLM provider: Gemini
 
