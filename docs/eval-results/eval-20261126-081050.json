@@ -1,0 +1,178 @@
+{
+  "created": "2026-11-26T08:21:03+05:30",
+  "providers": [
+    "gemini"
+  ],
+  "items": 12,
+  "results": [
+    {
+      "id": "layers-sum",
+      "mode": "docs",
+      "question": "How many transformer layers do the tinygpt small and base presets have added together?",
+      "gemini": {
+        "error": "Gemini error 503: This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.",
+        "seconds": 67.62
+      }
+    },
+    {
+      "id": "seconds-both",
+      "mode": "docs",
+      "question": "Give two numbers in seconds: the longest jarvis watch sleeps at a time, and the smallest gap allowed between repeats of a reminder.",
+      "gemini": {
+        "error": "Gemini error 503: This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.",
+        "seconds": 5.42
+      }
+    },
+    {
+      "id": "snooze-3h",
+      "mode": "docs",
+      "question": "A reminder went off 3 hours ago. If I say \"snooze 10 minutes\" without an id, will Jarvis snooze that reminder? Answer yes or no first, then explain.",
+      "gemini": {
+        "error": "Gemini error 503: This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.",
+        "seconds": 18.43
+      }
+    },
+    {
+      "id": "repeat-3min",
+      "mode": "docs",
+      "question": "Can I make a reminder that repeats every 3 minutes? Answer yes or no first.",
+      "gemini": {
+        "error": "Couldn't reach Gemini (ReadTimeout).",
+        "seconds": 65.99
+      }
+    },
+    {
+      "id": "mcp-tools",
+      "mode": "docs",
+      "question": "Which tools does the Jarvis MCP server offer, and are the personal tools among them?",
+      "gemini": {
+        "answer": "Based on the provided documents, the Jarvis MCP server offers only two tools:\n* `search_docs` [1]\n* `set_reminder` [1]\n\nPersonal tools (memory, tasks, notes) are never exposed over MCP [1].",
+        "hit": true,
+        "invariant_ok": true,
+        "source_ok": true,
+        "citations": [
+          "jarvis-privacy.md"
+        ],
+        "retrieved": [
+          "jarvis-privacy.md",
+          "jarvis-chat.md",
+          "jarvis-chat.md",
+          "jarvis-reminders.md",
+          "tinygpt.md"
+        ],
+        "seconds": 15.64
+      }
+    },
+    {
+      "id": "smoke-losses",
+      "mode": "docs",
+      "question": "What validation loss did the tinygpt smoke run start from, and roughly where did it end?",
+      "gemini": {
+        "answer": "The tinygpt smoke run started from a validation loss of 5.78 and ended at about 0.6 in 300 steps [1].",
+        "hit": true,
+        "invariant_ok": true,
+        "source_ok": true,
+        "citations": [
+          "tinygpt.md"
+        ],
+        "retrieved": [
+          "tinygpt.md"
+        ],
+        "seconds": 26.81
+      }
+    },
+    {
+      "id": "lr-trap",
+      "mode": "docs",
+      "question": "What peak learning rate does tinygpt training use?",
+      "gemini": {
+        "answer": "I couldn't find this in the indexed documents.",
+        "hit": true,
+        "invariant_ok": true,
+        "source_ok": true,
+        "citations": [],
+        "retrieved": [
+          "tinygpt.md",
+          "jarvis-chat.md"
+        ],
+        "seconds": 20.9
+      }
+    },
+    {
+      "id": "bat-ball",
+      "mode": "general",
+      "question": "A bat and a ball cost $1.10 in total. The bat costs $1.00 more than the ball. How much does the ball cost?",
+      "gemini": {
+        "error": "Couldn't reach Gemini (ReadTimeout).",
+        "seconds": 121.56
+      }
+    },
+    {
+      "id": "multiply",
+      "mode": "general",
+      "question": "What is 17 multiplied by 23? Give just the number.",
+      "gemini": {
+        "answer": "[General answer, not from your documents]\n391",
+        "hit": true,
+        "invariant_ok": true,
+        "seconds": 1.51
+      }
+    },
+    {
+      "id": "strawberry",
+      "mode": "general",
+      "question": "How many times does the letter r appear in the word strawberry?",
+      "gemini": {
+        "answer": "[General answer, not from your documents]\nThe letter **r** appears **3** times in the word \"strawberry\" (st**r**awbe**rr**y).",
+        "hit": true,
+        "invariant_ok": true,
+        "seconds": 66.13
+      }
+    },
+    {
+      "id": "marquez",
+      "mode": "general",
+      "question": "Who wrote the novel One Hundred Years of Solitude?",
+      "gemini": {
+        "answer": "[General answer, not from your documents]\nThe novel *One Hundred Years of Solitude* was written by the Colombian author **Gabriel García Márquez**. It was published in 1967 and is widely considered a masterpiece of world literature and magical realism.",
+        "hit": true,
+        "invariant_ok": true,
+        "seconds": 56.56
+      }
+    },
+    {
+      "id": "days-2028",
+      "mode": "general",
+      "question": "How many days are there in the year 2028?",
+      "gemini": {
+        "answer": "[General answer, not from your documents]\nThere are **366 days** in the year 2028 because it is a leap year.",
+        "hit": true,
+        "invariant_ok": true,
+        "seconds": 2.83
+      }
+    }
+  ],
+  "summary": {
+    "gemini": {
+      "answered": 7,
+      "hits": 7,
+      "accuracy": 0.583,
+      "invariant_ok": 7,
+      "errors": 5,
+      "mean_seconds": 27.2
+    }
+  },
+  "by_mode": {
+    "gemini": {
+      "docs": [
+        3,
+        7
+      ],
+      "general": [
+        4,
+        5
+      ]
+    }
+  },
+  "eval_notes": "evals/notes"
+}

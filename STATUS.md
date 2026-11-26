@@ -352,7 +352,8 @@ This was the first real-API run of the Gemini adapter (only mocks before). `.env
 - README is now one page (architecture diagram, run, private by default, commands, measured
   results); the full guide moved to docs/USAGE.md. docs/RESUME.md has three bullets using
   only measured numbers. 826 + 52 tests pass. llama-server stopped.
-- Left: the Gemini half of the hard set and the 2 general questions, on a day with quota.
+- 2026-11-26: Gemini hard set 9 of 9 answered correctly (reports 081050 + 082125); 3 hard and 2
+  general questions still not completed (503 overload, timeouts, then the daily quota).
 
 ## Known limits
 

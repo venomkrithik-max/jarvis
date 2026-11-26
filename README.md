@@ -82,7 +82,7 @@ downloaded only when you run their setup steps, which show the size and ask firs
 
 ## Results
 
-Measured on a MacBook Air M4 (16 GB), 2026-11-23. The raw reports are in [docs/eval-results/](docs/eval-results/).
+Measured on a MacBook Air M4 (16 GB), 2026-11-23 (Gemini hard set: 2026-11-26). The raw reports are in [docs/eval-results/](docs/eval-results/).
 
 **`jarvis eval`, Gemini (`gemini-3.5-flash`) vs the local model (Qwen3.5 4B Q4_K_M, 2.74 GB,
 llama.cpp on Metal):**
@@ -91,16 +91,19 @@ llama.cpp on Metal):**
 |---|---|---|
 | Notes: 9 docs questions on public eval notes + 3 personal checks | 12/12 | 12/12 |
 | General: 12 general-knowledge questions | 10 of 10 answered correctly; 2 not run (free daily quota) | 12/12 |
-| Hard: 7 multi-step docs + 5 reasoning questions | not measured (quota) | 11/12 |
+| Hard: 7 multi-step docs + 5 reasoning questions | 9 of 9 answered correctly; 3 not run (Gemini 503 overload / timeouts, then the free daily quota) | 11/12 |
 
 - Each set has 12 questions: `notes.jsonl` (15 lines) and `hard.jsonl` (14 lines) also hold
   3 and 2 `#` comment lines, which the loader skips.
-- Gemini hard set and two general questions not yet run (free-tier quota); rerun command:
-  `jarvis local start`, then `jarvis eval --providers gemini --file evals/hard.jsonl --delay 13`.
+- Not yet run on Gemini: 3 hard questions (`seconds-both`, `snooze-3h`, `bat-ball`) and 2
+  general ones (`boiling`, `hindi-thanks`). Gemini's free tier returned 503 "high demand"
+  errors and timeouts, then ran out of daily quota. Rerun command: `jarvis local start`, then
+  `jarvis eval --providers gemini --file evals/hard.jsonl --delay 13` (and the same for
+  `evals/general.jsonl`).
 - The local model's one miss on the hard set is real: asked whether a reminder that went off
   3 hours ago gets snoozed, it said "yes" before explaining why not.
 - Personal checks: routed to personal mode with **zero model calls** for both.
-- Latency per answer in these runs: local 0.3-6.3 s, Gemini 5.4-26.7 s (free tier).
+- Latency per answer in these runs: local 0.3-6.3 s; Gemini 1.5-67 s on answered questions (free tier, retries).
 
 **Tests:** 826 (Jarvis) + 52 (tinygpt) passing; `ruff` clean.
 

@@ -1,6 +1,6 @@
 # Resume bullets: Jarvis
 
-Every number below is measured in this repo (2026-11-23): eval reports in `docs/eval-results/`,
+Every number below is measured in this repo (2026-11-23; Gemini hard set 2026-11-26): eval reports in `docs/eval-results/`,
 training logs in `nanogpt/out/` (gitignored; the curve and samples are in `nanogpt/docs/`),
 test counts from `pytest -q`. Each eval set has 12 questions (`#` comment lines in the
 files are skipped by the loader).
@@ -15,9 +15,9 @@ files are skipped by the loader).
 - **Designed an evaluation harness (`jarvis eval`)** that runs fixed question sets against
   several models and checks citations and "no model call" rules for personal actions. The
   local 4B model answered 12 of 12 notes questions, 12 of 12 general questions and 11 of 12
-  harder multi-step questions correctly; Gemini answered 12 of 12 notes questions and 10 of 10
-  general questions it was run on (the remaining 2 general questions and the hard set were
-  not run because of the free-tier quota). Added a claim check that rejects answers whose
+  harder multi-step questions correctly. Gemini answered every question it completed
+  correctly: 12 of 12 notes, 10 of 10 general and 9 of 9 hard (2 general and 3 hard questions
+  were not completed because of free-tier 503 errors, timeouts and the daily quota). Added a claim check that rejects answers whose
   codes, dates or numbers are not in the cited note.
 
 - **Implemented a GPT from scratch in PyTorch (tinygpt)**: byte-level BPE tokenizer, data

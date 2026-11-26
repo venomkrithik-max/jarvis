@@ -1,0 +1,96 @@
+{
+  "created": "2026-11-26T08:25:18+05:30",
+  "providers": [
+    "gemini"
+  ],
+  "items": 5,
+  "results": [
+    {
+      "id": "layers-sum",
+      "mode": "docs",
+      "question": "How many transformer layers do the tinygpt small and base presets have added together?",
+      "gemini": {
+        "answer": "The `small` preset has 6 layers and the `base` preset has 8 layers, which add up to 14 transformer layers in total [1].",
+        "hit": true,
+        "invariant_ok": true,
+        "source_ok": true,
+        "citations": [
+          "tinygpt.md"
+        ],
+        "retrieved": [
+          "tinygpt.md"
+        ],
+        "seconds": 5.22
+      }
+    },
+    {
+      "id": "seconds-both",
+      "mode": "docs",
+      "question": "Give two numbers in seconds: the longest jarvis watch sleeps at a time, and the smallest gap allowed between repeats of a reminder.",
+      "gemini": {
+        "error": "Gemini's free daily quota is used up. It resets at midnight Pacific (about 13:30 IST). Until then, general questions can use the local model (JARVIS_GENERAL_PROVIDER=local).",
+        "seconds": 17.29
+      }
+    },
+    {
+      "id": "snooze-3h",
+      "mode": "docs",
+      "question": "A reminder went off 3 hours ago. If I say \"snooze 10 minutes\" without an id, will Jarvis snooze that reminder? Answer yes or no first, then explain.",
+      "gemini": {
+        "error": "Gemini's free daily quota is used up. It resets at midnight Pacific (about 13:30 IST). Until then, general questions can use the local model (JARVIS_GENERAL_PROVIDER=local).",
+        "seconds": 61.51
+      }
+    },
+    {
+      "id": "repeat-3min",
+      "mode": "docs",
+      "question": "Can I make a reminder that repeats every 3 minutes? Answer yes or no first.",
+      "gemini": {
+        "answer": "No [1]. \n\nRepeats less than 5 minutes apart are refused, so a reminder repeating every 3 minutes is not allowed [1].",
+        "hit": true,
+        "invariant_ok": true,
+        "source_ok": true,
+        "citations": [
+          "jarvis-reminders.md"
+        ],
+        "retrieved": [
+          "jarvis-reminders.md",
+          "jarvis-reminders.md"
+        ],
+        "seconds": 66.84
+      }
+    },
+    {
+      "id": "bat-ball",
+      "mode": "general",
+      "question": "A bat and a ball cost $1.10 in total. The bat costs $1.00 more than the ball. How much does the ball cost?",
+      "gemini": {
+        "error": "Gemini's free daily quota is used up. It resets at midnight Pacific (about 13:30 IST). Until then, general questions can use the local model (JARVIS_GENERAL_PROVIDER=local).",
+        "seconds": 2.59
+      }
+    }
+  ],
+  "summary": {
+    "gemini": {
+      "answered": 2,
+      "hits": 2,
+      "accuracy": 0.4,
+      "invariant_ok": 2,
+      "errors": 3,
+      "mean_seconds": 36.03
+    }
+  },
+  "by_mode": {
+    "gemini": {
+      "docs": [
+        2,
+        4
+      ],
+      "general": [
+        0,
+        1
+      ]
+    }
+  },
+  "eval_notes": "evals/notes"
+}
